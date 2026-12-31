@@ -70,3 +70,51 @@ test('catalogues are paged to avoid rendering thousands of cards at once', () =>
     assert.match(source, /var pageSize = 60/);
     assert.match(source, /data-page/);
 });
+
+
+test('plugin initializes once and registers a working Lampa menu entry', () => {
+    const vm = require('node:vm');
+    const components = {};
+    const handlers = {};
+    const pushed = [];
+    const menu = {
+        on: function (events, callback) { handlers[events] = callback; return this; }
+    };
+    const menuList = { append: function (item) { this.item = item; return this; } };
+    const jq = function () {
+        return {
+            on: menu.on,
+            eq: function () { return menuList; },
+            append: function () { return this; }
+        };
+    };
+    const Lampa = {
+        Storage: { get: (_key, fallback) => fallback, set: () => {}, field: () => true },
+        Component: {
+            get: name => components[name],
+            add: (name, component) => { components[name] = component; }
+        },
+        Activity: { push: data => pushed.push(data) },
+        SettingsApi: { addComponent: () => {}, addParam: () => {} },
+        Controller: { add: () => {}, toggle: () => {}, collectionSet: () => {}, collectionFocus: () => {} },
+        Listener: { follow: () => {} }
+    };
+    const sandbox = {
+        window: null,
+        Lampa,
+        $: jq,
+        document: { getElementById: () => null },
+        console,
+        setTimeout,
+        clearTimeout,
+        Promise
+    };
+    sandbox.window = sandbox;
+    sandbox.appready = true;
+    vm.runInNewContext(source, sandbox);
+    assert.ok(components.marisava_iptv_screen);
+    assert.equal(typeof handlers['hover:enter click'], 'function');
+    handlers['hover:enter click']();
+    assert.equal(pushed.length, 1);
+    assert.equal(pushed[0].component, 'marisava_iptv_screen');
+});
