@@ -325,6 +325,7 @@
     function Screen(object) {
         var root = $('<div class="miptv"></div>');
         var self = this;
+        var controllerName = 'marisava_iptv_content';
 
         function render() {
             var nav = [
@@ -424,7 +425,7 @@
         }
 
         function bind() {
-            root.find('[data-screen]').on('hover:enter click', function () {
+            root.find('[data-screen]').on('hover:enter', function () {
                 state.activeScreen = $(this).attr('data-screen');
                 state.category = 'Усі'; state.search = ''; state.page = 0;
                 var needsChannels = (state.activeScreen === 'channels' || state.activeScreen === 'guide') && !state.channels.length;
@@ -433,7 +434,7 @@
                 if (needsChannels || needsMovies || needsSeries) loadCatalogues().then(render);
                 else render();
             });
-            root.find('[data-group]').on('hover:enter click', function () {
+            root.find('[data-group]').on('hover:enter', function () {
                 state.category = $(this).attr('data-group'); state.page = 0; render();
             });
             root.find('.miptv__search').on('hover:enter', function () {
@@ -458,10 +459,10 @@
                 var input = root.find('.miptv__search')[0];
                 if (input) { input.focus(); input.setSelectionRange(pos, pos); }
             });
-            root.find('[data-action="refresh"]').on('hover:enter click', function () {
+            root.find('[data-action="refresh"]').on('hover:enter', function () {
                 loadCatalogues(true).then(render);
             });
-            root.find('[data-history]').on('hover:enter click', function () {
+            root.find('[data-history]').on('hover:enter', function () {
                 var entry = state.history[Number($(this).attr('data-history'))];
                 if (!entry) return;
                 if (entry.type === 'channel') {
@@ -470,7 +471,7 @@
                     else if (Lampa.Player && Lampa.Player.play) Lampa.Player.play({ url: entry.url, title: entry.title });
                 } else playVod(entry, entry.type || 'movies');
             });
-            root.find('[data-page]').on('hover:enter click', function () {
+            root.find('[data-page]').on('hover:enter', function () {
                 state.page = Math.max(0, state.page + Number($(this).attr('data-page')));
                 render();
             });
@@ -493,7 +494,7 @@
                 render();
                 if (Lampa.Noty) Lampa.Noty.show(isFavorite(item) ? 'Додано в обране' : 'Видалено з обраного');
             });
-            root.find('[data-item]').on('hover:enter click', function () {
+            root.find('[data-item]').on('hover:enter', function () {
                 var index = Number($(this).attr('data-item'));
                 var item = currentItems()[index];
                 if (!item) return;
@@ -529,7 +530,7 @@
         };
         this.start = function () {
             if (!Lampa.Controller) return;
-            Lampa.Controller.add('content', {
+            Lampa.Controller.add(controllerName, {
                 invisible: true,
                 toggle: function () {
                     Lampa.Controller.collectionSet(root);
@@ -547,7 +548,7 @@
                 down: function () { if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('down')) Navigator.move('down'); },
                 back: function () { Lampa.Activity.backward(); }
             });
-            Lampa.Controller.toggle('content');
+            Lampa.Controller.toggle(controllerName);
         };
         this.stop = function () {};
         this.render = function () { return root; };
