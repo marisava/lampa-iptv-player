@@ -419,7 +419,8 @@
             bind();
             if (Lampa.Controller && Lampa.Controller.collectionSet) {
                 Lampa.Controller.collectionSet(root);
-                var focusTarget = state.focusKey ? root.find('[data-focus-id="' + state.focusKey + '"]') : false;
+                var navTarget = state.navFocus ? root.find('.miptv__nav [data-screen="' + state.navFocus + '"]') : false;
+                var focusTarget = navTarget && navTarget.length ? navTarget : (state.focusKey ? root.find('[data-focus-id="' + state.focusKey + '"]') : false);
                 Lampa.Controller.collectionFocus(focusTarget && focusTarget.length ? focusTarget : false, root);
             }
         }
@@ -435,14 +436,22 @@
         }
 
         function bind() {
-            root.find('[data-screen]').on('hover:enter', function () {
-                state.activeScreen = $(this).attr('data-screen');
-                state.category = 'Усі'; state.search = ''; state.page = 0;
-                var needsChannels = (state.activeScreen === 'channels' || state.activeScreen === 'guide') && !state.channels.length;
-                var needsMovies = state.activeScreen === 'movies' && !state.movies.length;
-                var needsSeries = state.activeScreen === 'series' && !state.series.length;
+            function openScreen(screen) {
+                if (!screen || state.activeScreen === screen) return;
+                state.navFocus = screen;
+                state.activeScreen = screen;
+                state.category = 'Усі'; state.search = ''; state.page = 0; state.focusKey = '';
+                var needsChannels = (screen === 'channels' || screen === 'guide') && !state.channels.length;
+                var needsMovies = screen === 'movies' && !state.movies.length;
+                var needsSeries = screen === 'series' && !state.series.length;
                 if (needsChannels || needsMovies || needsSeries) loadCatalogues().then(render);
                 else render();
+            }
+            root.find('.miptv__nav [data-screen]').on('hover:focus', function () {
+                openScreen($(this).attr('data-screen'));
+            });
+            root.find('[data-screen]').on('hover:enter', function () {
+                openScreen($(this).attr('data-screen'));
             });
             root.find('[data-group]').on('hover:enter', function () {
                 state.category = $(this).attr('data-group'); state.page = 0; render();
