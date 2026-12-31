@@ -177,7 +177,13 @@
         if (!value) return 0;
         var match = value.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/);
         if (!match) return 0;
-        return Date.UTC(+match[1], +match[2] - 1, +match[3], +match[4], +match[5], +match[6]);
+        var timestamp = Date.UTC(+match[1], +match[2] - 1, +match[3], +match[4], +match[5], +match[6]);
+        var zone = value.slice(match[0].length).match(/([+-])(\d{2})(\d{2})/);
+        if (zone) {
+            var offset = (+zone[2] * 60 + +zone[3]) * 60000;
+            timestamp += zone[1] === '+' ? -offset : offset;
+        }
+        return timestamp;
     }
 
     function isFavorite(item) {
