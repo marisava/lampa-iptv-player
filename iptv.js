@@ -360,7 +360,7 @@
             } else {
                 html += '<div class="miptv__eyebrow">MARISAVA IPTV / КАТАЛОГ</div><h2>' +
                     escapeHtml(nav.filter(function (x) { return x[0] === state.activeScreen; })[0][1]) + '</h2>';
-                html += '<div class="miptv__toolbar"><input class="miptv__search" type="search" placeholder="Пошук..." value="' +
+                html += '<div class="miptv__toolbar"><input class="miptv__search selector" type="search" placeholder="Пошук..." value="' +
                     escapeHtml(state.search) + '"><button class="selector" data-action="refresh">Оновити</button></div>';
                 if (['channels', 'guide', 'movies', 'series'].indexOf(state.activeScreen) >= 0) {
                     html += '<div class="miptv__groups">';
@@ -417,6 +417,20 @@
             });
             root.find('[data-group]').on('hover:enter click', function () {
                 state.category = $(this).attr('data-group'); state.page = 0; render();
+            });
+            root.find('.miptv__search').on('hover:enter', function () {
+                if (!Lampa.Input || !Lampa.Input.edit) return;
+                Lampa.Input.edit({
+                    title: 'Пошук',
+                    value: state.search,
+                    free: true,
+                    nosave: true,
+                    confirmOnly: true
+                }, function (value) {
+                    state.search = value || '';
+                    state.page = 0;
+                    render();
+                });
             });
             root.find('.miptv__search').on('input', function () {
                 state.search = this.value;
