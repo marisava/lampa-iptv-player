@@ -425,13 +425,11 @@
         }
 
         function moveFocus(direction) {
-            // SpatialNavigator has canmove() and focus(); it does not expose move().
-            // Passing the destination to focus() performs the actual directional move.
-            if (typeof Navigator === 'undefined' || !Navigator.canmove || !Lampa.Controller || !Lampa.Controller.focus) return false;
-            var target = Navigator.canmove(direction);
-            if (!target) return false;
-            // Use Lampa's wrapper so select_active, focus styling and OK handling stay in sync.
-            return Lampa.Controller.focus(target);
+            // Lampa's spatial navigator moves between .selector elements with move().
+            if (typeof Navigator === 'undefined' || !Navigator || typeof Navigator.move !== 'function') return false;
+            if (typeof Navigator.canmove === 'function' && !Navigator.canmove(direction)) return false;
+            Navigator.move(direction);
+            return true;
         }
 
         function bind() {
