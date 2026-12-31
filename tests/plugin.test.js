@@ -63,7 +63,7 @@ test('plugin integrates with native Lampa IPTV, EPG and TV navigation APIs', () 
     assert.match(source, /Lampa\.Player\.programReady/);
     assert.match(source, /Lampa\.Controller\.add\('content'/);
     assert.match(source, /Lampa\.Activity\.push/);
-    assert.match(source, /marisava-iptv-player\/main\/docs\/epg\.json/);
+    assert.match(source, /lampa-iptv-player\/main\/docs\/epg\.json/);
 });
 
 test('catalogues are paged to avoid rendering thousands of cards at once', () => {
