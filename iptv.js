@@ -301,7 +301,7 @@
             ).filter(isFavorite) :
             state.activeScreen === 'history' ? state.history : state.channels;
 
-        if (state.category !== 'Усі' && ['channels', 'movies', 'series'].indexOf(state.activeScreen) >= 0) {
+        if (state.category !== 'Усі' && ['channels', 'guide', 'movies', 'series'].indexOf(state.activeScreen) >= 0) {
             items = items.filter(function (item) { return (item.groups || [item.group || 'Інше']).indexOf(state.category) >= 0; });
         }
         if (state.search) {
@@ -338,8 +338,8 @@
 
         function render() {
             var nav = [
-                ['home', 'Головна'], ['channels', 'ТБ-канали'], ['movies', 'Фільми'],
-                ['series', 'Серіали'], ['favorites', 'Обране'], ['history', 'Історія']
+                ['home', 'Головна'], ['channels', 'ТБ-канали'], ['guide', 'Програма передач'],
+                ['movies', 'Фільми'], ['series', 'Серіали'], ['favorites', 'Обране'], ['history', 'Історія']
             ];
             var isHome = state.activeScreen === 'home';
             var allItems = currentItems();
@@ -361,12 +361,13 @@
                     '<h2>Усе телебачення в одному місці</h2><p>Канали наживо, фільми, серіали та програма передач.</p></section>';
                 html += '<div class="miptv__toolbar"><button class="selector" data-screen="channels">Перейти до телеканалів →</button>' +
                     '<button class="selector" data-screen="movies">Фільми</button><button class="selector" data-screen="series">Серіали</button></div>';
-                var onAir = state.channels.filter(function (channel) { return state.epg[channel.id]; }).slice(0, 5);
+                var onAir = state.channels.filter(function (channel) { return (state.epg[channel.id] || []).length; }).slice(0, 5);
                 if (onAir.length) {
                     html += '<h3>Зараз в ефірі</h3><div class="miptv__groups">';
                     onAir.forEach(function (channel) {
-                        html += '<div class="miptv__card"><div class="miptv__name">' + escapeHtml(channel.title) +
-                            '</div><div class="miptv__meta">' + escapeHtml(state.epg[channel.id].title) + '</div></div>';
+                        var currentProgram = (state.epg[channel.id] || []).find(function (p) { return p.start <= Date.now() && p.stop > Date.now(); });
+                    html += '<div class="miptv__card"><div class="miptv__name">' + escapeHtml(channel.title) +
+                            '</div><div class="miptv__meta">' + escapeHtml(currentProgram ? currentProgram.title : 'Програма передач') + '</div></div>';
                     });
                     html += '</div>';
                 } else {
@@ -379,7 +380,7 @@
                     escapeHtml(nav.filter(function (x) { return x[0] === state.activeScreen; })[0][1]) + '</h2>';
                 html += '<div class="miptv__toolbar"><input class="miptv__search" type="search" placeholder="Пошук..." value="' +
                     escapeHtml(state.search) + '"><button class="selector" data-action="refresh">Оновити</button></div>';
-                if (['channels', 'movies', 'series'].indexOf(state.activeScreen) >= 0) {
+                if (['channels', 'guide', 'movies', 'series'].indexOf(state.activeScreen) >= 0) {
                     html += '<div class="miptv__groups">';
                     groups.forEach(function (group) {
                         html += '<button class="selector ' + (state.category === group ? 'active' : '') +
@@ -470,7 +471,7 @@
                 var index = Number($(this).attr('data-item'));
                 var item = currentItems()[index];
                 if (!item) return;
-                if (state.activeScreen === 'channels') {
+                if (state.activeScreen === 'channels' || state.activeScreen === 'guide') {
                     var channelIndex = state.channels.indexOf(item);
                     playChannel(item, channelIndex);
                 } else if (state.activeScreen === 'favorites') {
@@ -494,8 +495,9 @@
                 $('<style id="' + PLUGIN_ID + '_style"></style>').text(STYLE).appendTo('head');
             }
             state.refreshView = render;
-            if (!state.channels.length) {
+            if (!state.channels.length && !state.movies.length && !state.series.length) {
                 loadCatalogues().then(render);
+                render();
             } else render();
             return root;
         };
