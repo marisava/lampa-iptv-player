@@ -65,6 +65,8 @@ test('plugin integrates with native Lampa IPTV, EPG and TV navigation APIs', () 
     assert.match(source, /Lampa\.Player\.programReady/);
     assert.match(source, /Lampa\.Controller\.add\('content'/);
     assert.match(source, /Lampa\.Activity\.push/);
+    assert.match(source, /Lampa\.Input\.edit/);
+    assert.match(source, /Lampa\.Player\.playlist/);
     assert.match(source, /lampa-iptv-player\/main\/docs\/epg\.json/);
 });
 
