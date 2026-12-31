@@ -587,10 +587,57 @@
         }
     }
 
-    if (window.appready) init();
-    else if (window.Lampa && Lampa.Listener) {
-        Lampa.Listener.follow('app', function (event) {
-            if (event.type === 'ready') init();
-        });
+    // Lampa may evaluate remote plugins before its public API is fully available.
+    // Register the ready listener as soon as possible, with a bounded retry fallback.
+    var listenerAttached = false;
+    var initCompleted = false;
+    var bootAttempts = 0;
+
+    function tryInit() {
+        if (initCompleted) return true;
+        if (!window.Lampa) return false;
+
+        if (window.appready) {
+            if (!Lampa.Component || !Lampa.Activity) return false;
+            init();
+            initCompleted = true;
+            return true;
+        }
+
+        if (!listenerAttached && Lampa.Listener && Lampa.Listener.follow) {
+            listenerAttached = true;
+            Lampa.Listener.follow('app', function (event) {
+                if (event && event.type === 'ready') {
+                    if (Lampa.Component && Lampa.Activity) {
+                        init();
+                        initCompleted = true;
+                    } else {
+                        // The app-ready event can precede component registration on some builds.
+                        waitForCore();
+                    }
+                }
+            });
+        }
+        return listenerAttached;
     }
+
+    var bootTimer = null;
+    function waitForCore() {
+        if (bootTimer) return;
+        bootTimer = setInterval(function () {
+            bootAttempts++;
+            if (tryInit() && initCompleted) {
+                clearInterval(bootTimer);
+                bootTimer = null;
+            } else if (bootAttempts >= 120) {
+                clearInterval(bootTimer);
+                bootTimer = null;
+                if (window.Lampa && Lampa.Noty) {
+                    Lampa.Noty.show('IPTV Player: не вдалося дочекатися запуску компонентів Lampa.');
+                }
+            }
+        }, 250);
+    }
+
+    if (!tryInit() || !initCompleted) waitForCore();
 })();
