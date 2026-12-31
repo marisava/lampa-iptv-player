@@ -424,6 +424,15 @@
             }
         }
 
+        function moveFocus(direction) {
+            // SpatialNavigator has canmove() and focus(); it does not expose move().
+            // Passing the destination to focus() performs the actual directional move.
+            if (typeof Navigator === 'undefined' || !Navigator.canmove || !Navigator.focus) return false;
+            var target = Navigator.canmove(direction);
+            if (!target) return false;
+            return Navigator.focus(target);
+        }
+
         function bind() {
             root.find('[data-screen]').on('hover:enter', function () {
                 state.activeScreen = $(this).attr('data-screen');
@@ -536,16 +545,10 @@
                     Lampa.Controller.collectionSet(root);
                     Lampa.Controller.collectionFocus(false, root);
                 },
-                left: function () {
-                    if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('left')) Navigator.move('left');
-                    else Lampa.Controller.toggle('menu');
-                },
-                right: function () { if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('right')) Navigator.move('right'); },
-                up: function () {
-                    if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('up')) Navigator.move('up');
-                    else Lampa.Controller.toggle('head');
-                },
-                down: function () { if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('down')) Navigator.move('down'); },
+                left: function () { moveFocus('left'); },
+                right: function () { moveFocus('right'); },
+                up: function () { moveFocus('up'); },
+                down: function () { moveFocus('down'); },
                 back: function () { Lampa.Activity.backward(); }
             });
             Lampa.Controller.toggle(controllerName);
