@@ -309,7 +309,7 @@
         '.miptv__brand{font-size:1.65em;font-weight:800;letter-spacing:.08em}.miptv__brand span{color:#36c7ed}',
         '.miptv__status{color:#8290a8;font-size:.9em}.miptv__layout{display:grid;grid-template-columns:13em minmax(0,1fr);gap:2em}',
         '.miptv__nav{display:flex;flex-direction:column;gap:.55em}.miptv__nav button{background:#111b2c;border:1px solid transparent;border-radius:.7em;color:#b9c5d8;padding:1em;text-align:left;font-size:1em}',
-        '.miptv__nav button.active{background:#12354b;color:#fff;border-color:#29bde6}.miptv button.selector:focus,.miptv button:focus{outline:3px solid #43d2f5;outline-offset:2px}',
+        '.miptv__nav button.active{background:#12354b;color:#fff;border-color:#29bde6}.miptv button.selector:focus,.miptv button:focus,.miptv .selector.focus{outline:3px solid #43d2f5;outline-offset:3px;border-color:#43d2f5;box-shadow:0 0 0 2px rgba(67,210,245,.22);position:relative;z-index:2}',
         '.miptv__main{min-width:0}.miptv__hero{background:linear-gradient(110deg,#102c45,#101b31 62%,#17213a);border:1px solid #243b59;border-radius:1.1em;padding:1.8em 2em;margin-bottom:1.5em}',
         '.miptv__eyebrow{color:#45c8ed;text-transform:uppercase;letter-spacing:.15em;font-size:.75em;font-weight:bold}.miptv__hero h2{font-size:2em;margin:.45em 0}.miptv__hero p{color:#aab8cc;margin:0}',
         '.miptv__toolbar{display:flex;gap:.8em;align-items:center;flex-wrap:wrap;margin:1em 0 1.2em}.miptv__toolbar input{background:#111b2c;border:1px solid #2a3b55;border-radius:.6em;color:#fff;padding:.8em 1em;min-width:16em;font-size:1em}',
