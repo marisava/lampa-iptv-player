@@ -509,15 +509,15 @@
                     Lampa.Controller.collectionFocus(false, root);
                 },
                 left: function () {
-                    if (window.Navigator && Navigator.canmove('left')) Navigator.move('left');
+                    if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('left')) Navigator.move('left');
                     else Lampa.Controller.toggle('menu');
                 },
-                right: function () { if (window.Navigator && Navigator.canmove('right')) Navigator.move('right'); },
+                right: function () { if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('right')) Navigator.move('right'); },
                 up: function () {
-                    if (window.Navigator && Navigator.canmove('up')) Navigator.move('up');
+                    if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('up')) Navigator.move('up');
                     else Lampa.Controller.toggle('head');
                 },
-                down: function () { if (window.Navigator && Navigator.canmove('down')) Navigator.move('down'); },
+                down: function () { if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('down')) Navigator.move('down'); },
                 back: function () { Lampa.Activity.backward(); }
             });
             Lampa.Controller.toggle('content');
