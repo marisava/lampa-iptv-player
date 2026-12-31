@@ -344,7 +344,7 @@
                 '<div class="miptv__status">SMART TV PLAYER</div></div><div class="miptv__layout"><aside class="miptv__nav">';
             nav.forEach(function (entry) {
                 html += '<button class="selector ' + (state.activeScreen === entry[0] ? 'active' : '') +
-                    '" data-screen="' + entry[0] + '">' + entry[1] + '</button>';
+                    '" data-screen="' + entry[0] + '" data-focus-id="screen-' + entry[0] + '">' + entry[1] + '</button>';
             });
             html += '</aside><main class="miptv__main">';
             if (isHome) {
@@ -425,13 +425,14 @@
         }
 
         function moveFocus(direction) {
-            // SpatialNavigator has canmove() and focus(); it does not expose move().
-            // Passing the destination to focus() performs the actual directional move.
-            if (typeof Navigator === 'undefined' || !Navigator.canmove || !Lampa.Controller || !Lampa.Controller.focus) return false;
-            var target = Navigator.canmove(direction);
-            if (!target) return false;
-            // Use Lampa's wrapper so select_active, focus styling and OK handling stay in sync.
-            return Lampa.Controller.focus(target);
+            if (typeof Navigator === 'undefined' || !Navigator.move) return false;
+            if (Navigator.canmove && !Navigator.canmove(direction)) {
+                if (direction === 'left') Lampa.Controller.toggle('menu');
+                else if (direction === 'up') Lampa.Controller.toggle('head');
+                return false;
+            }
+            Navigator.move(direction);
+            return true;
         }
 
         function bind() {
@@ -495,14 +496,11 @@
                 if (itemRect.left < stripRect.left) strip.scrollLeft -= (stripRect.left - itemRect.left) + 12;
                 else if (itemRect.right > stripRect.right) strip.scrollLeft += (itemRect.right - stripRect.right) + 12;
             });
+            root.find('[data-screen]').on('hover:focus', function () {
+                state.focusKey = $(this).attr('data-focus-id') || '';
+            });
             root.find('[data-item], [data-page]').on('hover:focus', function () {
                 if ($(this).is('[data-item]')) state.focusKey = $(this).attr('data-focus-id') || '';
-                // Keep focused channel/movie cards and pagination controls inside the visible viewport.
-                try {
-                    if (this.scrollIntoView) this.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
-                } catch (error) {
-                    if (this.scrollIntoView) this.scrollIntoView(false);
-                }
             });
             root.find('[data-fav]').on('click', function (event) {
                 if (event && event.stopPropagation) event.stopPropagation();
