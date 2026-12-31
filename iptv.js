@@ -17,7 +17,8 @@
         category: 'Усі',
         search: '',
         loading: false,
-        error: ''
+        error: '',
+        refreshView: null
     };
 
     if (window[PLUGIN_ID + '_ready']) return;
@@ -160,6 +161,7 @@
                         carry += decoder.decode();
                         consume(true);
                         state.epg = map;
+                        if (state.refreshView) state.refreshView();
                         return;
                     }
                     carry += decoder.decode(part.value, { stream: true });
