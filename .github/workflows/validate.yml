@@ -22,6 +22,8 @@ jobs:
           python-version: "3.12"
       - name: Check plugin syntax
         run: node --check iptv.js
+      - name: Run plugin tests
+        run: node --test tests/plugin.test.js
       - name: Run EPG builder tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
       - name: Check EPG builder syntax
