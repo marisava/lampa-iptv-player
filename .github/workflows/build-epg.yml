@@ -13,6 +13,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-epg-main
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -35,5 +39,6 @@ jobs:
             echo "EPG has no changes"
           else
             git commit -m "Update compact EPG guide"
+            git pull --rebase origin main
             git push
           fi
