@@ -81,15 +81,24 @@ test('plugin initializes once and registers a working Lampa menu entry', () => {
     const components = {};
     const handlers = {};
     const pushed = [];
-    const menu = {
+    let appendedMenuItem = null;
+    const menuItem = {
         on: function (events, callback) { handlers[events] = callback; return this; }
     };
-    const menuList = { length: 1, append: function (item) { this.item = item; return this; } };
-    const jq = function () {
+    const menuList = {
+        length: 1,
+        append: function (item) { appendedMenuItem = item; return this; }
+    };
+    const jq = function (selector) {
+        if (typeof selector === 'string' && selector.indexOf('<li') === 0) return menuItem;
+        if (selector === '.menu .menu__list') {
+            return { eq: function () { return menuList; } };
+        }
         return {
-            on: menu.on,
+            on: function () { return this; },
             eq: function () { return menuList; },
-            append: function () { return this; }
+            append: function () { return this; },
+            length: 1
         };
     };
     const Lampa = {
@@ -107,20 +116,25 @@ test('plugin initializes once and registers a working Lampa menu entry', () => {
         window: null,
         Lampa,
         $: jq,
-        document: { getElementById: id => id === 'marisava_lampa_iptv_menu' ? menuList.item || null : null },
+        document: {
+            getElementById: id => id === 'marisava_lampa_iptv_menu' ? appendedMenuItem : null
+        },
         console,
         setTimeout,
         clearTimeout,
-        setInterval: () => 1,
-        clearInterval: () => {},
         Promise
     };
     sandbox.window = sandbox;
     sandbox.appready = true;
     vm.runInNewContext(source, sandbox);
     assert.ok(components.marisava_iptv_screen);
+    assert.ok(appendedMenuItem, 'menu item is appended to the real menu list');
     assert.equal(typeof handlers['hover:enter click'], 'function');
     handlers['hover:enter click']();
     assert.equal(pushed.length, 1);
     assert.equal(pushed[0].component, 'marisava_iptv_screen');
+
+    // Loading the same script twice must not register a duplicate menu entry.
+    vm.runInNewContext(source, sandbox);
+    assert.equal(pushed.length, 1);
 });
