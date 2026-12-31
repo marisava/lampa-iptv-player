@@ -247,7 +247,10 @@
     function currentItems() {
         var items = state.activeScreen === 'movies' ? state.movies :
             state.activeScreen === 'series' ? state.series :
-            state.activeScreen === 'favorites' ? state.channels.filter(isFavorite) :
+            state.activeScreen === 'favorites' ? state.channels.concat(
+                state.movies.map(function (item) { return Object.assign({ type: 'movies' }, item); }),
+                state.series.map(function (item) { return Object.assign({ type: 'series' }, item); })
+            ).filter(isFavorite) :
             state.activeScreen === 'history' ? state.history : state.channels;
 
         if (state.category !== 'Усі' && ['channels', 'movies', 'series'].indexOf(state.activeScreen) >= 0) {
@@ -390,7 +393,8 @@
                     playChannel(item, channelIndex);
                 } else if (state.activeScreen === 'favorites') {
                     var favIndex = state.channels.indexOf(item);
-                    playChannel(item, favIndex);
+                    if (favIndex >= 0) playChannel(item, favIndex);
+                    else playVod(item, item.type || 'movies');
                 } else if (state.activeScreen === 'history') {
                     if (item.type === 'channel') {
                         var historyChannel = state.channels.find(function (x) { return x.url === item.url; });
