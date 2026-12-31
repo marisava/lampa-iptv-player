@@ -16,6 +16,7 @@
         activeScreen: 'home',
         category: 'Усі',
         search: '',
+        page: 0,
         loading: false,
         error: '',
         refreshView: null
@@ -67,6 +68,7 @@
                     id: attrs['tvg-id'] || '',
                     logo: attrs['tvg-logo'] || '',
                     group: attrs['group-title'] || 'Інше',
+                    groups: (attrs['group-title'] || 'Інше').split(';').map(function (v) { return v.trim(); }).filter(Boolean),
                     url: '',
                     attrs: attrs
                 };
@@ -277,7 +279,9 @@
 
     function uniqueGroups(items) {
         var groups = {'Усі': true};
-        items.forEach(function (item) { groups[item.group || 'Інше'] = true; });
+        items.forEach(function (item) {
+            (item.groups || [item.group || 'Інше']).forEach(function (group) { groups[group || 'Інше'] = true; });
+        });
         return Object.keys(groups);
     }
 
@@ -291,7 +295,7 @@
             state.activeScreen === 'history' ? state.history : state.channels;
 
         if (state.category !== 'Усі' && ['channels', 'movies', 'series'].indexOf(state.activeScreen) >= 0) {
-            items = items.filter(function (item) { return item.group === state.category; });
+            items = items.filter(function (item) { return (item.groups || [item.group || 'Інше']).indexOf(state.category) >= 0; });
         }
         if (state.search) {
             var q = state.search.toLowerCase();
@@ -330,7 +334,11 @@
                 ['series', 'Серіали'], ['favorites', 'Обране'], ['history', 'Історія']
             ];
             var isHome = state.activeScreen === 'home';
-            var items = currentItems();
+            var allItems = currentItems();
+            var pageSize = 60;
+            var pageCount = Math.max(1, Math.ceil(allItems.length / pageSize));
+            state.page = Math.max(0, Math.min(state.page, pageCount - 1));
+            var items = allItems.slice(state.page * pageSize, (state.page + 1) * pageSize);
             var groups = uniqueGroups(state.activeScreen === 'movies' ? state.movies :
                 state.activeScreen === 'series' ? state.series : state.channels);
             var html = '<div class="miptv__top"><div class="miptv__brand">MARISA<span>VA</span> IPTV</div>' +
@@ -396,15 +404,16 @@
         function bind() {
             root.find('[data-screen]').on('hover:enter click', function () {
                 state.activeScreen = $(this).attr('data-screen');
-                state.category = 'Усі'; state.search = '';
+                state.category = 'Усі'; state.search = ''; state.page = 0;
                 if (state.activeScreen !== 'home' && !state.channels.length) loadCatalogues().then(render);
                 else render();
             });
             root.find('[data-group]').on('hover:enter click', function () {
-                state.category = $(this).attr('data-group'); render();
+                state.category = $(this).attr('data-group'); state.page = 0; render();
             });
             root.find('.miptv__search').on('input', function () {
                 state.search = this.value;
+                state.page = 0;
                 var pos = this.selectionStart;
                 render();
                 var input = root.find('.miptv__search')[0];
