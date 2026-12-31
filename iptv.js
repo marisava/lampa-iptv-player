@@ -119,19 +119,22 @@
     }
 
     function loadEPG() {
-        // The source EPG is a large gzip file. Process it as a stream instead
-        // of expanding the entire XML document in memory on a Smart TV.
-        if (!window.DecompressionStream || !window.fetch) return Promise.resolve();
+        if (!window.DecompressionStream || !window.fetch) {
+            state.epgError = 'Цей пристрій не підтримує розпакування EPG';
+            return Promise.resolve();
+        }
         return fetch(URLS.epg, { cache: 'no-cache' }).then(function (response) {
-            if (!response.ok || !response.body) throw new Error('EPG unavailable');
+            if (!response.ok || !response.body) throw new Error('HTTP ' + response.status);
             var stream = response.body.pipeThrough(new DecompressionStream('gzip'));
             var reader = stream.getReader();
             var decoder = new TextDecoder('utf-8');
             var carry = '';
             var now = Date.now();
             var map = {};
+            var wanted = {};
+            state.channels.forEach(function (channel) { if (channel.id) wanted[channel.id] = true; });
 
-            function consume(final) {
+            function consume() {
                 var endTag = '</programme>';
                 var endAt;
                 while ((endAt = carry.indexOf(endTag)) >= 0) {
@@ -140,36 +143,44 @@
                     var idMatch = block.match(/\bchannel="([^"]+)"/);
                     var startMatch = block.match(/\bstart="([^"]+)"/);
                     var stopMatch = block.match(/\bstop="([^"]+)"/);
-                    var titleMatch = block.match(/<title[^>]*>([\s\S]*?)<\/title>/);
-                    if (!idMatch || !startMatch || !stopMatch || !titleMatch) continue;
+                    if (!idMatch || !wanted[idMatch[1]] || !startMatch || !stopMatch) continue;
                     var startTime = parseXmltvDate(startMatch[1]);
                     var stopTime = parseXmltvDate(stopMatch[1]);
-                    if (startTime && stopTime && now >= startTime && now <= stopTime && !map[idMatch[1]]) {
-                        var title = titleMatch[1].replace(/<[^>]+>/g, '');
-                        title = title.replace(/&amp;/g, '&').replace(/&lt;/g, '<')
-                            .replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
-                        map[idMatch[1]] = { title: title, start: startTime, stop: stopTime };
-                    }
+                    if (!startTime || !stopTime || stopTime < now - 21600000 || startTime > now + 86400000) continue;
+                    var titleMatch = block.match(/<title[^>]*>([\s\S]*?)<\/title>/);
+                    if (!titleMatch) continue;
+                    var title = titleMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '');
+                    title = title.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+                        .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
+                    if (!map[idMatch[1]]) map[idMatch[1]] = [];
+                    map[idMatch[1]].push({ title: title, start: startTime, stop: stopTime });
                 }
-                if (final) carry = '';
-                else if (carry.length > 200000) carry = carry.slice(-200000);
+                if (carry.length > 250000) carry = carry.slice(-250000);
             }
 
             function pump() {
                 return reader.read().then(function (part) {
                     if (part.done) {
                         carry += decoder.decode();
-                        consume(true);
+                        consume();
+                        Object.keys(map).forEach(function (id) {
+                            map[id].sort(function (x, y) { return x.start - y.start; });
+                        });
                         state.epg = map;
+                        state.epgLoaded = true;
+                        state.epgError = '';
                         if (state.refreshView) state.refreshView();
                         return;
                     }
                     carry += decoder.decode(part.value, { stream: true });
-                    consume(false);
+                    consume();
                     return pump();
                 });
             }
             return pump();
+        }).catch(function (error) {
+            state.epgError = error && error.message ? error.message : 'Не вдалося завантажити EPG';
+            throw error;
         });
     }
 
