@@ -373,6 +373,8 @@
                 } else {
                     html += '<div class="miptv__meta">Програма передач завантажується разом із каталогом.</div>';
                 }
+                if (state.loading) html += '<div class="miptv__loading">Завантаження каталогів…</div>';
+                if (state.epgError) html += '<div class="miptv__meta">EPG: ' + escapeHtml(state.epgError) + '</div>';
                 html += '<div class="miptv__meta">Телеканали: ' + state.channels.length + ' · Фільми: ' +
                     state.movies.length + ' · Серіали: ' + state.series.length + '</div>';
             } else {
@@ -552,6 +554,11 @@
                 component: PLUGIN_ID,
                 name: 'Marisava IPTV',
                 icon: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 5h18v14H3z"/></svg>'
+            });
+            Lampa.SettingsApi.addParam({
+                component: PLUGIN_ID,
+                param: { name: PLUGIN_ID + '_show_epg', type: 'trigger', default: true },
+                field: { name: 'Показувати програму передач (EPG)' }
             });
         }
     }
