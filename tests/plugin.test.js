@@ -84,7 +84,7 @@ test('plugin initializes once and registers a working Lampa menu entry', () => {
     const menu = {
         on: function (events, callback) { handlers[events] = callback; return this; }
     };
-    const menuList = { append: function (item) { this.item = item; return this; } };
+    const menuList = { length: 1, append: function (item) { this.item = item; return this; } };
     const jq = function () {
         return {
             on: menu.on,
@@ -107,10 +107,12 @@ test('plugin initializes once and registers a working Lampa menu entry', () => {
         window: null,
         Lampa,
         $: jq,
-        document: { getElementById: () => null },
+        document: { getElementById: id => id === 'marisava_lampa_iptv_menu' ? menuList.item || null : null },
         console,
         setTimeout,
         clearTimeout,
+        setInterval: () => 1,
+        clearInterval: () => {},
         Promise
     };
     sandbox.window = sandbox;
