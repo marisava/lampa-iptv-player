@@ -427,10 +427,11 @@
         function moveFocus(direction) {
             // SpatialNavigator has canmove() and focus(); it does not expose move().
             // Passing the destination to focus() performs the actual directional move.
-            if (typeof Navigator === 'undefined' || !Navigator.canmove || !Navigator.focus) return false;
+            if (typeof Navigator === 'undefined' || !Navigator.canmove || !Lampa.Controller || !Lampa.Controller.focus) return false;
             var target = Navigator.canmove(direction);
             if (!target) return false;
-            return Navigator.focus(target);
+            // Use Lampa's wrapper so select_active, focus styling and OK handling stay in sync.
+            return Lampa.Controller.focus(target);
         }
 
         function bind() {
