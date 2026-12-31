@@ -280,43 +280,9 @@
         return Object.keys(groups);
     }
 
-    function guideItems() {
-        var result = [];
-        var seen = {};
-        var now = Date.now();
-        state.channels.forEach(function (channel) {
-            var id = channel.id || '';
-            if (!id || seen[id]) return;
-            seen[id] = true;
-            var programmes = state.epg[id] || [];
-            programmes.forEach(function (program) {
-                if (!program || !program.title || program.stop <= now ||
-                        program.title === 'Програма відсутня') return;
-                result.push({
-                    type: 'guide',
-                    title: program.title,
-                    channelTitle: channel.title,
-                    channel: channel,
-                    id: id,
-                    url: channel.url,
-                    logo: channel.logo,
-                    group: channel.group,
-                    groups: channel.groups || [channel.group || 'Інше'],
-                    start: program.start,
-                    stop: program.stop
-                });
-            });
-        });
-        result.sort(function (a, b) {
-            return a.start - b.start || a.channelTitle.localeCompare(b.channelTitle);
-        });
-        return result;
-    }
-
     function currentItems() {
         var items = state.activeScreen === 'movies' ? state.movies :
             state.activeScreen === 'series' ? state.series :
-            state.activeScreen === 'guide' ? guideItems() :
             state.activeScreen === 'favorites' ? state.channels.concat(
                 state.movies.map(function (item) { return Object.assign({ type: 'movies' }, item); }),
                 state.series.map(function (item) { return Object.assign({ type: 'series' }, item); })
@@ -331,8 +297,7 @@
             items = items.filter(function (item) {
                 var guideText = item.id && state.epg[item.id] ?
                     state.epg[item.id].map(function (p) { return p.title; }).join(' ') : '';
-                return (item.title + ' ' + (item.channelTitle || '') + ' ' + (item.group || '') + ' ' +
-                    (item.name || '') + ' ' + guideText).toLowerCase().indexOf(q) >= 0;
+                return (item.title + ' ' + (item.group || '') + ' ' + (item.name || '') + ' ' + guideText).toLowerCase().indexOf(q) >= 0;
             });
         }
         return items;
@@ -433,18 +398,12 @@
                     var logo = item.logo ? '<img src="' + escapeHtml(item.logo) + '" alt="">' : '<span>▶</span>';
                     var guide = epgEnabled() ? (state.epg[item.id] || []) : [];
                     var current = guide.find(function (p) { return p.start <= Date.now() && p.stop > Date.now(); });
-                    var cardName = item.type === 'guide' ? item.channelTitle : item.title;
-                    var cardMeta = item.type === 'guide' ?
-                        new Date(item.start).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) +
-                            '–' + new Date(item.stop).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) +
-                            ' · ' + item.title :
-                        (item.groups || [item.group || item.type || 'IPTV']).join(' / ');
                     html += '<div class="miptv__card selector" data-item="' + absoluteIndex + '" data-focus-id="item-' + absoluteIndex + '">' +
                         '<span class="miptv__fav" data-fav="' + absoluteIndex + '">' + (isFavorite(item) ? '★' : '☆') + '</span>' +
                         '<div class="miptv__logo">' + logo + '</div><div class="miptv__name">' +
-                        escapeHtml(cardName) + '</div><div class="miptv__meta"><span>' +
-                        escapeHtml(cardMeta) + '</span>' +
-                        (current && item.type !== 'guide' ? '<span>' + escapeHtml(current.title) + '</span>' : '') +
+                        escapeHtml(item.title) + '</div><div class="miptv__meta"><span>' +
+                        escapeHtml((item.groups || [item.group || item.type || 'IPTV']).join(' / ')) + '</span>' +
+                        (current ? '<span>' + escapeHtml(current.title) + '</span>' : '') +
                         '</div></div>';
                 });
                 html += '</div>';
@@ -466,12 +425,13 @@
         }
 
         function moveFocus(direction) {
-            // Lampa's spatial navigator must perform the move itself so its
-            // internal active element stays synchronized with the visible focus.
-            if (typeof Navigator === 'undefined' || !Navigator.move) return false;
-            if (Navigator.canmove && !Navigator.canmove(direction)) return false;
-            Navigator.move(direction);
-            return true;
+            // SpatialNavigator has canmove() and focus(); it does not expose move().
+            // Passing the destination to focus() performs the actual directional move.
+            if (typeof Navigator === 'undefined' || !Navigator.canmove || !Lampa.Controller || !Lampa.Controller.focus) return false;
+            var target = Navigator.canmove(direction);
+            if (!target) return false;
+            // Use Lampa's wrapper so select_active, focus styling and OK handling stay in sync.
+            return Lampa.Controller.focus(target);
         }
 
         function bind() {
@@ -564,12 +524,9 @@
                 var index = Number($(this).attr('data-item'));
                 var item = currentItems()[index];
                 if (!item) return;
-                if (state.activeScreen === 'channels') {
+                if (state.activeScreen === 'channels' || state.activeScreen === 'guide') {
                     var channelIndex = state.channels.indexOf(item);
                     playChannel(item, channelIndex);
-                } else if (state.activeScreen === 'guide') {
-                    var guideChannel = item.channel;
-                    if (guideChannel) playChannel(guideChannel, state.channels.indexOf(guideChannel));
                 } else if (state.activeScreen === 'favorites') {
                     var favIndex = state.channels.indexOf(item);
                     if (favIndex >= 0) playChannel(item, favIndex);
