@@ -309,7 +309,7 @@
         '.miptv__brand{font-size:1.65em;font-weight:800;letter-spacing:.08em}.miptv__brand span{color:#36c7ed}',
         '.miptv__status{color:#8290a8;font-size:.9em}.miptv__layout{display:grid;grid-template-columns:13em minmax(0,1fr);gap:2em}',
         '.miptv__nav{display:flex;flex-direction:column;gap:.55em}.miptv__nav button{background:#111b2c;border:1px solid transparent;border-radius:.7em;color:#b9c5d8;padding:1em;text-align:left;font-size:1em}',
-        '.miptv__nav button.active{background:#12354b;color:#fff;border-color:#29bde6}.miptv button.selector:focus,.miptv button:focus{outline:3px solid #43d2f5;outline-offset:2px}',
+        '.miptv__nav button.active{background:#12354b;color:#fff;border-color:#29bde6}.miptv button.selector:focus,.miptv button:focus,.miptv .selector.focus{outline:3px solid #43d2f5;outline-offset:3px;border-color:#43d2f5;box-shadow:0 0 0 2px rgba(67,210,245,.22);position:relative;z-index:2}',
         '.miptv__main{min-width:0}.miptv__hero{background:linear-gradient(110deg,#102c45,#101b31 62%,#17213a);border:1px solid #243b59;border-radius:1.1em;padding:1.8em 2em;margin-bottom:1.5em}',
         '.miptv__eyebrow{color:#45c8ed;text-transform:uppercase;letter-spacing:.15em;font-size:.75em;font-weight:bold}.miptv__hero h2{font-size:2em;margin:.45em 0}.miptv__hero p{color:#aab8cc;margin:0}',
         '.miptv__toolbar{display:flex;gap:.8em;align-items:center;flex-wrap:wrap;margin:1em 0 1.2em}.miptv__toolbar input{background:#111b2c;border:1px solid #2a3b55;border-radius:.6em;color:#fff;padding:.8em 1em;min-width:16em;font-size:1em}',
@@ -424,6 +424,16 @@
             }
         }
 
+        function moveFocus(direction) {
+            // SpatialNavigator has canmove() and focus(); it does not expose move().
+            // Passing the destination to focus() performs the actual directional move.
+            if (typeof Navigator === 'undefined' || !Navigator.canmove || !Lampa.Controller || !Lampa.Controller.focus) return false;
+            var target = Navigator.canmove(direction);
+            if (!target) return false;
+            // Use Lampa's wrapper so select_active, focus styling and OK handling stay in sync.
+            return Lampa.Controller.focus(target);
+        }
+
         function bind() {
             root.find('[data-screen]').on('hover:enter', function () {
                 state.activeScreen = $(this).attr('data-screen');
@@ -475,8 +485,24 @@
                 state.page = Math.max(0, state.page + Number($(this).attr('data-page')));
                 render();
             });
-            root.find('[data-item]').on('hover:focus', function () {
-                state.focusKey = $(this).attr('data-focus-id') || '';
+            root.find('[data-group]').on('hover:focus', function () {
+                // Keep the focused category visible in the horizontally scrolling category strip.
+                var item = this;
+                var strip = item.parentNode;
+                if (!strip || !strip.getBoundingClientRect) return;
+                var itemRect = item.getBoundingClientRect();
+                var stripRect = strip.getBoundingClientRect();
+                if (itemRect.left < stripRect.left) strip.scrollLeft -= (stripRect.left - itemRect.left) + 12;
+                else if (itemRect.right > stripRect.right) strip.scrollLeft += (itemRect.right - stripRect.right) + 12;
+            });
+            root.find('[data-item], [data-page]').on('hover:focus', function () {
+                if ($(this).is('[data-item]')) state.focusKey = $(this).attr('data-focus-id') || '';
+                // Keep focused channel/movie cards and pagination controls inside the visible viewport.
+                try {
+                    if (this.scrollIntoView) this.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+                } catch (error) {
+                    if (this.scrollIntoView) this.scrollIntoView(false);
+                }
             });
             root.find('[data-fav]').on('click', function (event) {
                 if (event && event.stopPropagation) event.stopPropagation();
@@ -536,16 +562,10 @@
                     Lampa.Controller.collectionSet(root);
                     Lampa.Controller.collectionFocus(false, root);
                 },
-                left: function () {
-                    if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('left')) Navigator.move('left');
-                    else Lampa.Controller.toggle('menu');
-                },
-                right: function () { if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('right')) Navigator.move('right'); },
-                up: function () {
-                    if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('up')) Navigator.move('up');
-                    else Lampa.Controller.toggle('head');
-                },
-                down: function () { if (typeof Navigator !== 'undefined' && Navigator.canmove && Navigator.canmove('down')) Navigator.move('down'); },
+                left: function () { moveFocus('left'); },
+                right: function () { moveFocus('right'); },
+                up: function () { moveFocus('up'); },
+                down: function () { moveFocus('down'); },
                 back: function () { Lampa.Activity.backward(); }
             });
             Lampa.Controller.toggle(controllerName);
