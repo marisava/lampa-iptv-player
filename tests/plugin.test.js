@@ -1,0 +1,72 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'iptv.js'), 'utf8');
+
+function extractBetween(start, end) {
+    const a = source.indexOf(start);
+    const b = source.indexOf(end, a);
+    assert.notEqual(a, -1, 'start marker exists: ' + start);
+    assert.notEqual(b, -1, 'end marker exists: ' + end);
+    return source.slice(a, b);
+}
+
+const m3uFunctions = extractBetween('    function parseAttributes(line) {', '    function requestText(url) {');
+const parseM3U = new Function(m3uFunctions + '\nreturn parseM3U;')();
+const dateFunction = extractBetween('    function parseXmltvDate(value) {', '    function epgEnabled() {');
+const parseXmltvDate = new Function(dateFunction + '\nreturn parseXmltvDate;')();
+const escapeFunction = extractBetween('    function escapeHtml(value) {', '    function parseAttributes(line) {');
+const escapeHtml = new Function(escapeFunction + '\nreturn escapeHtml;')();
+
+test('M3U parser reads channel and VOD entries', () => {
+    const fixture = [
+        '#EXTM3U',
+        '#EXTINF:-1 tvg-id="one" tvg-logo="https://example.test/logo.png" group-title="News;Ukraine",Channel, HD',
+        '#EXTVLCOPT:http-user-agent=Test',
+        'https://example.test/live.m3u8',
+        '#EXTINF:-1 tvg-name="Movie" group-title="Movies",Movie title',
+        'https://example.test/movie.mp4',
+        '#EXTINF:-1 tvg-id="orphan",No URL'
+    ].join('\n');
+    const result = parseM3U(fixture);
+    assert.equal(result.length, 2);
+    assert.equal(result[0].title, 'Channel, HD');
+    assert.equal(result[0].id, 'one');
+    assert.deepEqual(result[0].groups, ['News', 'Ukraine']);
+    assert.equal(result[1].name, 'Movie');
+    assert.equal(result[1].url, 'https://example.test/movie.mp4');
+});
+
+test('M3U parser handles a UTF-8 BOM and Windows newlines', () => {
+    const result = parseM3U('\uFEFF#EXTM3U\r\n#EXTINF:-1 group-title="General",Channel\r\nhttps://example.test/a.m3u8\r\n');
+    assert.equal(result.length, 1);
+    assert.equal(result[0].title, 'Channel');
+});
+
+test('XMLTV dates normalize timezone offsets correctly', () => {
+    assert.equal(
+        parseXmltvDate('20261231120000 +0300'),
+        parseXmltvDate('20261231090000 +0000')
+    );
+    assert.equal(parseXmltvDate('bad-date'), 0);
+});
+
+test('HTML output escapes untrusted playlist metadata', () => {
+    assert.equal(escapeHtml('<img src=x onerror=1>'), '&lt;img src=x onerror=1&gt;');
+    assert.equal(escapeHtml('"test" & \'value\''), '&quot;test&quot; &amp; &#39;value&#39;');
+});
+
+test('plugin integrates with native Lampa IPTV, EPG and TV navigation APIs', () => {
+    assert.match(source, /Lampa\.Player\.iptv/);
+    assert.match(source, /Lampa\.Player\.programReady/);
+    assert.match(source, /Lampa\.Controller\.add\('content'/);
+    assert.match(source, /Lampa\.Activity\.push/);
+    assert.match(source, /marisava-iptv-player\/main\/docs\/epg\.json/);
+});
+
+test('catalogues are paged to avoid rendering thousands of cards at once', () => {
+    assert.match(source, /var pageSize = 60/);
+    assert.match(source, /data-page/);
+});
