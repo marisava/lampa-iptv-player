@@ -1,42 +1,45 @@
 # Lampa IPTV Player
 
-A standalone IPTV plugin for Lampa Smart TV. The interface is implemented in code using the project's **IPTV Smart TV — головний екран (концепт)** Canva design as the visual reference.
+A standalone Lampa Smart TV plugin with a custom dark-blue/cyan interface based on the project's Canva Smart TV concept.
 
-## Current implementation
+## Features
 
-- Adds an **IPTV Player** entry to the Lampa sidebar.
-- Loads live TV, movie and series M3U catalogues from the separate data repository.
-- Parses M3U metadata (channel name, logo, group and EPG ID).
-- Provides TV-oriented catalogue navigation, categories and search.
-- Supports favorites and playback history using Lampa Storage.
-- Uses Lampa's native IPTV player API for live channels and native video player for VOD.
-- Reads the compressed XMLTV EPG incrementally when the device supports the browser gzip streaming APIs.
+- Live TV catalogue with channel logos, categories and search.
+- Native Lampa IPTV playback, including channel switching through the TV player.
+- Dedicated programme guide and current/upcoming EPG data in the player panel.
+- Movies and series catalogues with paged navigation.
+- Favorites and playback history stored locally in Lampa.
+- TV remote navigation through Lampa's Controller/Navigator APIs.
+- Independent data feeds: a failed VOD feed does not block live TV.
+- Compact EPG JSON generated server-side for compatibility with older Smart TV browsers.
 
-## Data repository
+## Install
 
-The player reads the generated public files from `marisava/iptv`:
-
-| Data | URL |
-|---|---|
-| Live channels | https://raw.githubusercontent.com/marisava/iptv/main/docs/channels.m3u |
-| Movies | https://raw.githubusercontent.com/marisava/iptv/main/docs/movies.m3u |
-| Series | https://raw.githubusercontent.com/marisava/iptv/main/docs/series.m3u |
-| EPG | https://raw.githubusercontent.com/marisava/iptv/main/docs/epg.xml.gz |
-
-The data repository is kept separate and is not modified by this player.
-
-## Install in Lampa
-
-Use this plugin URL in Lampa's plugin installation screen:
+In Lampa, open **Settings → Extensions / Plugins** and add this URL:
 
 ```
 https://raw.githubusercontent.com/marisava/lampa-iptv-player/main/iptv.js
 ```
 
-## Development
+Restart Lampa or reload its plugin list. The **IPTV Player** entry should appear in the left menu.
 
-The plugin is a single JavaScript file and does not require a build step. GitHub Actions checks JavaScript syntax on every push and pull request.
+## Data sources
+
+The original data repository `marisava/iptv` remains separate and is not modified by this plugin.
+
+- Live channels: https://raw.githubusercontent.com/marisava/iptv/main/docs/channels.m3u
+- Movies: https://raw.githubusercontent.com/marisava/iptv/main/docs/movies.m3u
+- Series: https://raw.githubusercontent.com/marisava/iptv/main/docs/series.m3u
+- Compact EPG: https://raw.githubusercontent.com/marisava/lampa-iptv-player/main/docs/epg.json
+
+The EPG workflow downloads the compressed XMLTV file from the data repository, matches it to channel IDs, keeps a rolling time window, and publishes a compact JSON file every 12 hours.
+
+## Checks
+
+GitHub Actions validates JavaScript syntax, runs M3U/XMLTV parser tests, and tests the Python EPG builder. The EPG build workflow also runs on a schedule and can be started manually.
+
+Passing automated checks does not replace a final playback test on the target TV model and Lampa version.
 
 ## Rights and playback
 
-The player does not bypass DRM, subscriptions, paywalls or provider authentication. Use only streams and catalogues you are authorized to access.
+The plugin uses only streams present in the configured data feeds. It does not bypass DRM, subscriptions, paywalls or provider authentication. Use only streams and catalogues you are authorized to access.
