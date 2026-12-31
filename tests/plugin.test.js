@@ -28,7 +28,9 @@ test('M3U parser reads channel and VOD entries', () => {
         'https://example.test/live.m3u8',
         '#EXTINF:-1 tvg-name="Movie" group-title="Movies",Movie title',
         'https://example.test/movie.mp4',
-        '#EXTINF:-1 tvg-id="orphan",No URL'
+        '#EXTINF:-1 tvg-id="orphan",No URL',
+        '#EXTINF:-1 tvg-id="legacy",Legacy RTMP',
+        'rtmp://example.test/live'
     ].join('\n');
     const result = parseM3U(fixture);
     assert.equal(result.length, 2);
