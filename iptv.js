@@ -495,8 +495,14 @@
                 if (itemRect.left < stripRect.left) strip.scrollLeft -= (stripRect.left - itemRect.left) + 12;
                 else if (itemRect.right > stripRect.right) strip.scrollLeft += (itemRect.right - stripRect.right) + 12;
             });
-            root.find('[data-item]').on('hover:focus', function () {
-                state.focusKey = $(this).attr('data-focus-id') || '';
+            root.find('[data-item], [data-page]').on('hover:focus', function () {
+                if ($(this).is('[data-item]')) state.focusKey = $(this).attr('data-focus-id') || '';
+                // Keep focused channel/movie cards and pagination controls inside the visible viewport.
+                try {
+                    if (this.scrollIntoView) this.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+                } catch (error) {
+                    if (this.scrollIntoView) this.scrollIntoView(false);
+                }
             });
             root.find('[data-fav]').on('click', function (event) {
                 if (event && event.stopPropagation) event.stopPropagation();
