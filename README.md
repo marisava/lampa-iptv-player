@@ -21,7 +21,7 @@ In Lampa, open **Settings → Extensions / Plugins** and add this URL:
 https://raw.githubusercontent.com/marisava/lampa-iptv-player/main/iptv.js
 ```
 
-Restart Lampa or reload its plugin list. The **IPTV Player** entry should appear in the left menu.
+Use Lampa app_digital 185 or newer. Restart Lampa or reload its plugin list. The **IPTV Player** entry should appear in the left menu.
 
 ## Data sources
 
@@ -32,13 +32,13 @@ The original data repository `marisava/iptv` remains separate and is not modifie
 - Series: https://raw.githubusercontent.com/marisava/iptv/main/docs/series.m3u
 - Compact EPG: https://raw.githubusercontent.com/marisava/lampa-iptv-player/main/docs/epg.json
 
-The EPG workflow downloads the compressed XMLTV file from the data repository, matches it to channel IDs, keeps a rolling time window, and publishes a compact JSON file every 12 hours.
+The EPG workflow downloads the compressed XMLTV file from the data repository, matches it to channel IDs, keeps a rolling time window, and publishes a compact JSON file every 12 hours. Legacy RTMP entries are skipped because the standard Lampa HTML5 player cannot reliably play them.
 
 ## Checks
 
 GitHub Actions validates JavaScript syntax, runs M3U/XMLTV parser tests, and tests the Python EPG builder. The EPG build workflow also runs on a schedule and can be started manually.
 
-Passing automated checks does not replace a final playback test on the target TV model and Lampa version.
+Passing automated checks does not replace a final playback test on the target TV model and Lampa version. See [the release test plan](docs/TESTING.md).
 
 ## Rights and playback
 
