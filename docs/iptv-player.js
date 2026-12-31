@@ -485,6 +485,16 @@
                 state.page = Math.max(0, state.page + Number($(this).attr('data-page')));
                 render();
             });
+            root.find('[data-group]').on('hover:focus', function () {
+                // Keep the focused category visible in the horizontally scrolling category strip.
+                var item = this;
+                var strip = item.parentNode;
+                if (!strip || !strip.getBoundingClientRect) return;
+                var itemRect = item.getBoundingClientRect();
+                var stripRect = strip.getBoundingClientRect();
+                if (itemRect.left < stripRect.left) strip.scrollLeft -= (stripRect.left - itemRect.left) + 12;
+                else if (itemRect.right > stripRect.right) strip.scrollLeft += (itemRect.right - stripRect.right) + 12;
+            });
             root.find('[data-item]').on('hover:focus', function () {
                 state.focusKey = $(this).attr('data-focus-id') || '';
             });
