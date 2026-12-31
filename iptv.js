@@ -303,6 +303,17 @@
                     '<h2>Усе телебачення в одному місці</h2><p>Канали наживо, фільми, серіали та програма передач.</p></section>';
                 html += '<div class="miptv__toolbar"><button class="selector" data-screen="channels">Перейти до телеканалів →</button>' +
                     '<button class="selector" data-screen="movies">Фільми</button><button class="selector" data-screen="series">Серіали</button></div>';
+                var onAir = state.channels.filter(function (channel) { return state.epg[channel.id]; }).slice(0, 5);
+                if (onAir.length) {
+                    html += '<h3>Зараз в ефірі</h3><div class="miptv__groups">';
+                    onAir.forEach(function (channel) {
+                        html += '<div class="miptv__card"><div class="miptv__name">' + escapeHtml(channel.title) +
+                            '</div><div class="miptv__meta">' + escapeHtml(state.epg[channel.id].title) + '</div></div>';
+                    });
+                    html += '</div>';
+                } else {
+                    html += '<div class="miptv__meta">Програма передач завантажується разом із каталогом.</div>';
+                }
                 html += '<div class="miptv__meta">Телеканали: ' + state.channels.length + ' · Фільми: ' +
                     state.movies.length + ' · Серіали: ' + state.series.length + '</div>';
             } else {
@@ -329,7 +340,9 @@
                         (isFavorite(item) ? '★' : '☆') + '</button>' +
                         '<div class="miptv__logo">' + logo + '</div><div class="miptv__name">' +
                         escapeHtml(item.title) + '</div><div class="miptv__meta"><span>' +
-                        escapeHtml(item.group || item.type || 'IPTV') + '</span></div></div>';
+                        escapeHtml(item.group || item.type || 'IPTV') + '</span>' +
+                        (state.epg[item.id] ? '<span>' + escapeHtml(state.epg[item.id].title) + '</span>' : '') +
+                        '</div></div>';
                 });
                 html += '</div>';
             }
@@ -392,6 +405,7 @@
             if (!document.getElementById(PLUGIN_ID + '_style')) {
                 $('<style id="' + PLUGIN_ID + '_style"></style>').text(STYLE).appendTo('head');
             }
+            state.refreshView = render;
             if (!state.channels.length) {
                 state.loading = true;
                 loadCatalogues().then(render);
@@ -401,7 +415,7 @@
         this.start = function () {};
         this.stop = function () {};
         this.render = function () { return root; };
-        this.destroy = function () { root.remove(); };
+        this.destroy = function () { state.refreshView = null; root.remove(); };
         this.empty = function () {};
     }
 
