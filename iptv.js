@@ -637,55 +637,52 @@
         }
     }
 
-    // Wait for the public Lampa API and the actual menu DOM before registering.
+    // Follow Lampa's documented lifecycle. Avoid setInterval: older embedded
+    // WebViews and isolated test contexts may not expose it to plugin scope.
     var listenerAttached = false;
     var initCompleted = false;
     var bootAttempts = 0;
-    var bootTimer = null;
 
-    function tryInit() {
-        if (initCompleted) return true;
-        if (!window.Lampa) return false;
-
-        if (window.appready) {
-            initCompleted = init();
-            return initCompleted;
+    function scheduleInit() {
+        if (initCompleted) return;
+        bootAttempts++;
+        try {
+            if (init()) {
+                initCompleted = true;
+                return;
+            }
+        } catch (error) {
+            showInitError(error && error.message ? error.message : error);
         }
+        if (bootAttempts < 120) {
+            setTimeout(scheduleInit, 250);
+        } else {
+            showInitError(lastInitError ||
+                'меню або компоненти Lampa не з’явилися протягом 30 секунд');
+        }
+    }
 
-        if (!listenerAttached && Lampa.Listener && Lampa.Listener.follow) {
+    function waitForAppReady() {
+        if (window.appready) {
+            scheduleInit();
+            return;
+        }
+        if (window.Lampa && Lampa.Listener &&
+                typeof Lampa.Listener.follow === 'function') {
+            if (listenerAttached) return;
             listenerAttached = true;
             Lampa.Listener.follow('app', function (event) {
-                if (event && event.type === 'ready') {
-                    if (init()) {
-                        initCompleted = true;
-                        if (bootTimer) {
-                            clearInterval(bootTimer);
-                            bootTimer = null;
-                        }
-                    } else {
-                        waitForCore();
-                    }
-                }
+                if (event && event.type === 'ready') scheduleInit();
             });
+            return;
         }
-        return false;
-    }
-
-    function waitForCore() {
-        if (bootTimer) return;
-        bootTimer = setInterval(function () {
+        if (bootAttempts < 120) {
             bootAttempts++;
-            if (tryInit() && initCompleted) {
-                clearInterval(bootTimer);
-                bootTimer = null;
-            } else if (bootAttempts >= 120) {
-                clearInterval(bootTimer);
-                bootTimer = null;
-                showInitError(lastInitError ||
-                    'меню або компоненти Lampa не з’явилися протягом 30 секунд');
-            }
-        }, 250);
+            setTimeout(waitForAppReady, 250);
+        } else {
+            showInitError('не вдалося дочекатися ядра Lampa та події app:ready');
+        }
     }
 
-    if (!tryInit() || !initCompleted) waitForCore();
+    waitForAppReady();
 })();
