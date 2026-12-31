@@ -108,7 +108,9 @@
             state.movies = parseM3U(data[1]);
             state.series = parseM3U(data[2]);
             state.loading = false;
-            return loadEPG().catch(function () { state.epg = {}; });
+            // Do not keep the catalogue screen waiting for the large EPG file.
+            loadEPG().catch(function () { state.epg = {}; });
+            return Promise.resolve();
         }).catch(function (error) {
             state.loading = false;
             state.error = error.message || 'Не вдалося завантажити каталоги';
@@ -322,11 +324,12 @@
                 html += '<div class="miptv__grid">';
                 items.slice(0, 180).forEach(function (item, index) {
                     var logo = item.logo ? '<img src="' + escapeHtml(item.logo) + '" alt="">' : '<span>▶</span>';
-                    html += '<button class="miptv__card selector" data-item="' + index + '">' +
+                    html += '<div class="miptv__card selector" data-item="' + index + '">' +
+                        '<button class="miptv__fav selector" data-fav="' + index + '" aria-label="Обране">' +
+                        (isFavorite(item) ? '★' : '☆') + '</button>' +
                         '<div class="miptv__logo">' + logo + '</div><div class="miptv__name">' +
                         escapeHtml(item.title) + '</div><div class="miptv__meta"><span>' +
-                        escapeHtml(item.group || item.type || 'IPTV') + '</span><span>' +
-                        (isFavorite(item) ? '★' : '') + '</span></div></button>';
+                        escapeHtml(item.group || item.type || 'IPTV') + '</span></div></div>';
                 });
                 html += '</div>';
             }
@@ -354,6 +357,14 @@
             });
             root.find('[data-action="refresh"]').on('hover:enter click', function () {
                 loadCatalogues(true).then(render);
+            });
+            root.find('[data-fav]').on('hover:enter click', function (event) {
+                if (event && event.stopPropagation) event.stopPropagation();
+                var index = Number($(this).attr('data-fav'));
+                var item = currentItems()[index];
+                if (!item) return;
+                toggleFavorite(item);
+                render();
             });
             root.find('[data-item]').on('hover:enter click', function () {
                 var index = Number($(this).attr('data-item'));
