@@ -420,7 +420,7 @@
             if (Lampa.Controller && Lampa.Controller.collectionSet) {
                 Lampa.Controller.collectionSet(root);
                 var focusTarget = state.focusKey ? root.find('[data-focus-id="' + state.focusKey + '"]') : false;
-                Lampa.Controller.collectionFocus(focusTarget && focusTarget.length ? focusTarget : false, root);
+                Lampa.Controller.collectionFocus(focusTarget && focusTarget.length ? focusTarget[0] : false, root);
             }
         }
 
@@ -558,7 +558,8 @@
                 invisible: true,
                 toggle: function () {
                     Lampa.Controller.collectionSet(root);
-                    Lampa.Controller.collectionFocus(false, root);
+                    var focusTarget = state.focusKey ? root.find('[data-focus-id="' + state.focusKey + '"]') : false;
+                    Lampa.Controller.collectionFocus(focusTarget && focusTarget.length ? focusTarget[0] : false, root);
                 },
                 left: function () { moveFocus('left'); },
                 right: function () { moveFocus('right'); },
