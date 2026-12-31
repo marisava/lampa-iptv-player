@@ -321,6 +321,7 @@
         '.miptv__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.8em}.miptv__card{background:#111b2b;border:1px solid #22334c;border-radius:.8em;min-height:8.4em;padding:1em;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:.7em;overflow:hidden}',
         '.miptv__card:hover{background:#172a42}.miptv__logo{height:3.3em;display:flex;align-items:center;justify-content:center}.miptv__logo img{max-width:80%;max-height:3.2em;object-fit:contain}.miptv__name{font-weight:700;line-height:1.3}.miptv__meta{font-size:.78em;color:#8ea1bc;display:flex;justify-content:space-between;gap:.5em}',
         '.miptv__empty{padding:2em;color:#98a8bf;background:#111b2b;border-radius:.8em}.miptv__loading{color:#49c9ec;padding:1em 0}',
+        '.miptv__fav{float:right;color:#f4c95d;font-size:1.2em;cursor:pointer}.miptv__pages{display:flex;align-items:center;justify-content:center;gap:1.2em;padding:1.5em}.miptv__pages button{background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}.miptv__pages button:disabled{opacity:.35}',
         '@media(max-width:760px){.miptv{padding:1em}.miptv__layout{grid-template-columns:1fr}.miptv__nav{flex-direction:row;overflow:auto}.miptv__nav button{white-space:nowrap}.miptv__hero h2{font-size:1.4em}}'
     ].join('');
 
@@ -383,18 +384,26 @@
                 if (state.error) html += '<div class="miptv__empty">' + escapeHtml(state.error) + '</div>';
                 if (!items.length && !state.loading && !state.error) html += '<div class="miptv__empty">Нічого не знайдено.</div>';
                 html += '<div class="miptv__grid">';
-                items.slice(0, 180).forEach(function (item, index) {
+                items.forEach(function (item, index) {
+                    var absoluteIndex = state.page * pageSize + index;
                     var logo = item.logo ? '<img src="' + escapeHtml(item.logo) + '" alt="">' : '<span>▶</span>';
-                    html += '<div class="miptv__card selector" data-item="' + index + '">' +
-                        '<button class="miptv__fav selector" data-fav="' + index + '" aria-label="Обране">' +
-                        (isFavorite(item) ? '★' : '☆') + '</button>' +
+                    var guide = state.epg[item.id] || [];
+                    var current = guide.find(function (p) { return p.start <= Date.now() && p.stop > Date.now(); });
+                    html += '<div class="miptv__card selector" data-item="' + absoluteIndex + '" data-focus-id="item-' + absoluteIndex + '">' +
+                        '<span class="miptv__fav" data-fav="' + absoluteIndex + '">' + (isFavorite(item) ? '★' : '☆') + '</span>' +
                         '<div class="miptv__logo">' + logo + '</div><div class="miptv__name">' +
                         escapeHtml(item.title) + '</div><div class="miptv__meta"><span>' +
-                        escapeHtml(item.group || item.type || 'IPTV') + '</span>' +
-                        (state.epg[item.id] ? '<span>' + escapeHtml(state.epg[item.id].title) + '</span>' : '') +
+                        escapeHtml((item.groups || [item.group || item.type || 'IPTV']).join(' / ')) + '</span>' +
+                        (current ? '<span>' + escapeHtml(current.title) + '</span>' : '') +
                         '</div></div>';
                 });
                 html += '</div>';
+                if (pageCount > 1) {
+                    html += '<div class="miptv__pages"><button class="selector" data-page="-1" ' +
+                        (state.page === 0 ? 'disabled' : '') + '>← Попередня</button><span>Сторінка ' +
+                        (state.page + 1) + ' з ' + pageCount + '</span><button class="selector" data-page="1" ' +
+                        (state.page >= pageCount - 1 ? 'disabled' : '') + '>Наступна →</button></div>';
+                }
             }
             html += '</main></div>';
             root.html(html);
@@ -422,7 +431,11 @@
             root.find('[data-action="refresh"]').on('hover:enter click', function () {
                 loadCatalogues(true).then(render);
             });
-            root.find('[data-fav]').on('hover:enter click', function (event) {
+            root.find('[data-page]').on('hover:enter click', function () {
+                state.page = Math.max(0, state.page + Number($(this).attr('data-page')));
+                render();
+            });
+            root.find('[data-fav]').on('click', function (event) {
                 if (event && event.stopPropagation) event.stopPropagation();
                 var index = Number($(this).attr('data-fav'));
                 var item = currentItems()[index];
@@ -430,9 +443,17 @@
                 toggleFavorite(item);
                 render();
             });
-            root.find('[data-item]').on('hover:enter click', function () {
+            root.find('[data-item]').on('hover:long', function () {
                 var index = Number($(this).attr('data-item'));
                 var item = currentItems()[index];
+                if (!item) return;
+                toggleFavorite(item);
+                render();
+                if (Lampa.Noty) Lampa.Noty.show(isFavorite(item) ? 'Додано в обране' : 'Видалено з обраного');
+            });
+            root.find('[data-item]').on('hover:enter click', function () {
+                var index = Number($(this).attr('data-item'));
+                var item = currentItems()[index + state.page * 60];
                 if (!item) return;
                 if (state.activeScreen === 'channels') {
                     var channelIndex = state.channels.indexOf(item);
