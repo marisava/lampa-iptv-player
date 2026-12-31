@@ -81,9 +81,17 @@
     }
 
     function requestText(url) {
-        return fetch(url, { cache: 'no-cache' }).then(function (response) {
-            if (!response.ok) throw new Error('HTTP ' + response.status + ' — ' + url);
-            return response.text();
+        if (window.fetch) {
+            return fetch(url, { cache: 'no-cache' }).then(function (response) {
+                if (!response.ok) throw new Error('HTTP ' + response.status + ' — ' + url);
+                return response.text();
+            });
+        }
+        return new Promise(function (resolve, reject) {
+            $.ajax({ url: url, dataType: 'text', cache: false,
+                success: resolve,
+                error: function (xhr) { reject(new Error('HTTP ' + (xhr.status || 'error') + ' — ' + url)); }
+            });
         });
     }
 
@@ -108,31 +116,56 @@
     }
 
     function loadEPG() {
-        if (!window.DecompressionStream) return Promise.resolve();
+        // The source EPG is a large gzip file. Process it as a stream instead
+        // of expanding the entire XML document in memory on a Smart TV.
+        if (!window.DecompressionStream || !window.fetch) return Promise.resolve();
         return fetch(URLS.epg, { cache: 'no-cache' }).then(function (response) {
-            if (!response.ok) throw new Error('EPG unavailable');
-            return response.arrayBuffer();
-        }).then(function (buffer) {
-            var stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
-            return new Response(stream).text();
-        }).then(function (xml) {
-            var doc = new DOMParser().parseFromString(xml, 'text/xml');
-            var programmes = doc.querySelectorAll('programme');
+            if (!response.ok || !response.body) throw new Error('EPG unavailable');
+            var stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+            var reader = stream.getReader();
+            var decoder = new TextDecoder('utf-8');
+            var carry = '';
             var now = Date.now();
             var map = {};
-            Array.prototype.forEach.call(programmes, function (node) {
-                var channel = node.getAttribute('channel');
-                var start = parseXmltvDate(node.getAttribute('start'));
-                var stop = parseXmltvDate(node.getAttribute('stop'));
-                if (!channel || !start || !stop || now < start || now > stop) return;
-                var title = node.querySelector('title');
-                if (!map[channel]) map[channel] = {
-                    title: title ? title.textContent : '',
-                    start: start,
-                    stop: stop
-                };
-            });
-            state.epg = map;
+
+            function consume(final) {
+                var endTag = '</programme>';
+                var endAt;
+                while ((endAt = carry.indexOf(endTag)) >= 0) {
+                    var block = carry.slice(0, endAt + endTag.length);
+                    carry = carry.slice(endAt + endTag.length);
+                    var idMatch = block.match(/\bchannel="([^"]+)"/);
+                    var startMatch = block.match(/\bstart="([^"]+)"/);
+                    var stopMatch = block.match(/\bstop="([^"]+)"/);
+                    var titleMatch = block.match(/<title[^>]*>([\s\S]*?)<\/title>/);
+                    if (!idMatch || !startMatch || !stopMatch || !titleMatch) continue;
+                    var startTime = parseXmltvDate(startMatch[1]);
+                    var stopTime = parseXmltvDate(stopMatch[1]);
+                    if (startTime && stopTime && now >= startTime && now <= stopTime && !map[idMatch[1]]) {
+                        var title = titleMatch[1].replace(/<[^>]+>/g, '');
+                        title = title.replace(/&amp;/g, '&').replace(/&lt;/g, '<')
+                            .replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
+                        map[idMatch[1]] = { title: title, start: startTime, stop: stopTime };
+                    }
+                }
+                if (final) carry = '';
+                else if (carry.length > 200000) carry = carry.slice(-200000);
+            }
+
+            function pump() {
+                return reader.read().then(function (part) {
+                    if (part.done) {
+                        carry += decoder.decode();
+                        consume(true);
+                        state.epg = map;
+                        return;
+                    }
+                    carry += decoder.decode(part.value, { stream: true });
+                    consume(false);
+                    return pump();
+                });
+            }
+            return pump();
         });
     }
 
