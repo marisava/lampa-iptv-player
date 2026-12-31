@@ -19,7 +19,8 @@
         page: 0,
         loading: false,
         error: '',
-        refreshView: null
+        refreshView: null,
+        focusKey: ''
     };
 
     if (window[PLUGIN_ID + '_ready']) return;
@@ -102,21 +103,27 @@
         if (state.loading && !force) return Promise.resolve();
         state.loading = true;
         state.error = '';
-        return Promise.all([
-            requestText(URLS.channels),
-            requestText(URLS.movies),
-            requestText(URLS.series)
-        ]).then(function (data) {
-            state.channels = parseM3U(data[0]);
-            state.movies = parseM3U(data[1]);
-            state.series = parseM3U(data[2]);
+        var jobs = [
+            requestText(URLS.channels).then(function (value) { state.channels = parseM3U(value); }),
+            requestText(URLS.movies).then(function (value) { state.movies = parseM3U(value); }),
+            requestText(URLS.series).then(function (value) { state.series = parseM3U(value); })
+        ];
+        return Promise.all(jobs.map(function (job) {
+            return job.catch(function (error) { return error; });
+        })).then(function (results) {
             state.loading = false;
-            // Do not keep the catalogue screen waiting for the large EPG file.
-            loadEPG().catch(function () { state.epg = {}; });
-            return Promise.resolve();
-        }).catch(function (error) {
-            state.loading = false;
-            state.error = error.message || 'Не вдалося завантажити каталоги';
+            var failed = [];
+            if (results[0] instanceof Error) failed.push('Телеканали');
+            if (results[1] instanceof Error) failed.push('Фільми');
+            if (results[2] instanceof Error) failed.push('Серіали');
+            if (!state.channels.length && !state.movies.length && !state.series.length) {
+                state.error = 'Не вдалося завантажити каталоги: ' + failed.join(', ');
+            } else if (failed.length) {
+                state.error = 'Не завантажено: ' + failed.join(', ') + '. Інші розділи доступні.';
+            }
+            loadEPG().catch(function () {
+                if (state.refreshView) state.refreshView();
+            });
         });
     }
 
@@ -408,6 +415,11 @@
             html += '</main></div>';
             root.html(html);
             bind();
+            if (Lampa.Controller && Lampa.Controller.collectionSet) {
+                Lampa.Controller.collectionSet(root);
+                var focusTarget = state.focusKey ? root.find('[data-focus-id="' + state.focusKey + '"]') : false;
+                Lampa.Controller.collectionFocus(focusTarget && focusTarget.length ? focusTarget : false, root);
+            }
         }
 
         function bind() {
@@ -435,6 +447,9 @@
                 state.page = Math.max(0, state.page + Number($(this).attr('data-page')));
                 render();
             });
+            root.find('[data-item]').on('hover:focus', function () {
+                state.focusKey = $(this).attr('data-focus-id') || '';
+            });
             root.find('[data-fav]').on('click', function (event) {
                 if (event && event.stopPropagation) event.stopPropagation();
                 var index = Number($(this).attr('data-fav'));
@@ -453,7 +468,7 @@
             });
             root.find('[data-item]').on('hover:enter click', function () {
                 var index = Number($(this).attr('data-item'));
-                var item = currentItems()[index + state.page * 60];
+                var item = currentItems()[index];
                 if (!item) return;
                 if (state.activeScreen === 'channels') {
                     var channelIndex = state.channels.indexOf(item);
