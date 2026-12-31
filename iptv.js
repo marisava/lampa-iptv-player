@@ -7,7 +7,7 @@
         channels: DATA_BASE + 'channels.m3u',
         movies: DATA_BASE + 'movies.m3u',
         series: DATA_BASE + 'series.m3u',
-        epg: DATA_BASE + 'epg.xml.gz'
+        epg: 'https://raw.githubusercontent.com/marisava/lampa-iptv-player/main/docs/epg.json'
     };
     var state = {
         channels: [], movies: [], series: [], epg: {},
@@ -129,80 +129,27 @@
 
     function loadEPG() {
         if (!epgEnabled()) return Promise.resolve();
-        if (!window.DecompressionStream || !window.fetch) {
-            state.epgError = 'Цей пристрій не підтримує розпакування EPG';
-            return Promise.resolve();
-        }
-        return fetch(URLS.epg, { cache: 'no-cache' }).then(function (response) {
-            if (!response.ok || !response.body) throw new Error('HTTP ' + response.status);
-            var stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-            var reader = stream.getReader();
-            var decoder = new TextDecoder('utf-8');
-            var carry = '';
-            var now = Date.now();
-            var map = {};
-            var wanted = {};
-            state.channels.forEach(function (channel) { if (channel.id) wanted[channel.id] = true; });
-
-            function consume() {
-                var endTag = '</programme>';
-                var endAt;
-                while ((endAt = carry.indexOf(endTag)) >= 0) {
-                    var block = carry.slice(0, endAt + endTag.length);
-                    carry = carry.slice(endAt + endTag.length);
-                    var idMatch = block.match(/\bchannel="([^"]+)"/);
-                    var startMatch = block.match(/\bstart="([^"]+)"/);
-                    var stopMatch = block.match(/\bstop="([^"]+)"/);
-                    if (!idMatch || !wanted[idMatch[1]] || !startMatch || !stopMatch) continue;
-                    var startTime = parseXmltvDate(startMatch[1]);
-                    var stopTime = parseXmltvDate(stopMatch[1]);
-                    if (!startTime || !stopTime || stopTime < now - 21600000 || startTime > now + 86400000) continue;
-                    var titleMatch = block.match(/<title[^>]*>([\s\S]*?)<\/title>/);
-                    if (!titleMatch) continue;
-                    var title = titleMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '');
-                    title = title.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-                        .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
-                    if (!map[idMatch[1]]) map[idMatch[1]] = [];
-                    map[idMatch[1]].push({ title: title, start: startTime, stop: stopTime });
+        return requestText(URLS.epg).then(function (content) {
+            var payload = JSON.parse(content);
+            state.epg = payload && payload.channels ? payload.channels : {};
+            state.epgLoaded = true;
+            state.epgError = '';
+            if (Lampa.PlayerIPTV && Lampa.PlayerIPTV.select && Lampa.Player.programReady) {
+                var activeChannel = Lampa.PlayerIPTV.select();
+                if (activeChannel && (activeChannel.id || activeChannel.tvg_id)) {
+                    var activeGuide = state.epg[activeChannel.id || activeChannel.tvg_id] || [];
+                    var activePosition = activeGuide.findIndex(function (p) {
+                        return p.start <= Date.now() && p.stop > Date.now();
+                    });
+                    if (activePosition < 0) activePosition = activeGuide.findIndex(function (p) { return p.start > Date.now(); });
+                    Lampa.Player.programReady({
+                        channel: activeChannel,
+                        position: Math.max(0, activePosition),
+                        total: activeGuide.length
+                    });
                 }
-                if (carry.length > 250000) carry = carry.slice(-250000);
             }
-
-            function pump() {
-                return reader.read().then(function (part) {
-                    if (part.done) {
-                        carry += decoder.decode();
-                        consume();
-                        Object.keys(map).forEach(function (id) {
-                            map[id].sort(function (x, y) { return x.start - y.start; });
-                        });
-                        state.epg = map;
-                        state.epgLoaded = true;
-                        state.epgError = '';
-                        if (Lampa.PlayerIPTV && Lampa.PlayerIPTV.select && Lampa.Player.programReady) {
-                            var activeChannel = Lampa.PlayerIPTV.select();
-                            if (activeChannel && (activeChannel.id || activeChannel.tvg_id)) {
-                                var activeGuide = map[activeChannel.id || activeChannel.tvg_id] || [];
-                                var activePosition = activeGuide.findIndex(function (p) {
-                                    return p.start <= Date.now() && p.stop > Date.now();
-                                });
-                                if (activePosition < 0) activePosition = activeGuide.findIndex(function (p) { return p.start > Date.now(); });
-                                Lampa.Player.programReady({
-                                    channel: activeChannel,
-                                    position: Math.max(0, activePosition),
-                                    total: activeGuide.length
-                                });
-                            }
-                        }
-                        if (state.refreshView) state.refreshView();
-                        return;
-                    }
-                    carry += decoder.decode(part.value, { stream: true });
-                    consume();
-                    return pump();
-                });
-            }
-            return pump();
+            if (state.refreshView) state.refreshView();
         }).catch(function (error) {
             state.epgError = error && error.message ? error.message : 'Не вдалося завантажити EPG';
             throw error;
