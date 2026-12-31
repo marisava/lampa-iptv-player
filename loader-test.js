@@ -1,0 +1,1 @@
+window.__MARISAVA_IPTV_TEST__ = 'LOADED';
