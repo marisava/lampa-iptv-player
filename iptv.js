@@ -42,14 +42,14 @@
 
     function parseAttributes(line) {
         var attrs = {};
-        var re = /([\\w-]+)="([^"]*)"/g;
+        var re = /([\w-]+)="([^"]*)"/g;
         var match;
         while ((match = re.exec(line))) attrs[match[1]] = match[2];
         return attrs;
     }
 
     function parseM3U(text) {
-        var lines = String(text || '').replace(/^\\uFEFF/, '').split(/\\r?\\n/);
+        var lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/);
         var result = [];
         var pending = null;
         lines.forEach(function (line) {
@@ -138,7 +138,7 @@
 
     function parseXmltvDate(value) {
         if (!value) return 0;
-        var match = value.match(/^(\\d{4})(\\d{2})(\\d{2})(\\d{2})(\\d{2})(\\d{2})/);
+        var match = value.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/);
         if (!match) return 0;
         return Date.UTC(+match[1], +match[2] - 1, +match[3], +match[4], +match[5], +match[6]);
     }
