@@ -484,7 +484,28 @@
             } else render();
             return root;
         };
-        this.start = function () {};
+        this.start = function () {
+            if (!Lampa.Controller) return;
+            Lampa.Controller.add('content', {
+                invisible: true,
+                toggle: function () {
+                    Lampa.Controller.collectionSet(root);
+                    Lampa.Controller.collectionFocus(false, root);
+                },
+                left: function () {
+                    if (window.Navigator && Navigator.canmove('left')) Navigator.move('left');
+                    else Lampa.Controller.toggle('menu');
+                },
+                right: function () { if (window.Navigator && Navigator.canmove('right')) Navigator.move('right'); },
+                up: function () {
+                    if (window.Navigator && Navigator.canmove('up')) Navigator.move('up');
+                    else Lampa.Controller.toggle('head');
+                },
+                down: function () { if (window.Navigator && Navigator.canmove('down')) Navigator.move('down'); },
+                back: function () { Lampa.Activity.backward(); }
+            });
+            Lampa.Controller.toggle('content');
+        };
         this.stop = function () {};
         this.render = function () { return root; };
         this.destroy = function () { state.refreshView = null; root.remove(); };
