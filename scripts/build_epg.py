@@ -21,7 +21,7 @@ DATE_RE = re.compile(r"^(\d{14})(?:\s*([+-]\d{4}))?")
 
 def download(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "Marisava-Lampa-IPTV/1.0"})
-    with urllib.request.urlopen(request, timeout=90) as response:
+    with urllib.request.urlopen(request, timeout=120) as response:
         return response.read()
 
 def channel_ids(m3u: str) -> set[str]:
@@ -46,6 +46,44 @@ def xmltv_time(value: str) -> datetime | None:
     except ValueError:
         return None
 
+def parse_guide(compressed: bytes, ids: set[str], now: datetime) -> dict[str, list[dict[str, object]]]:
+    lower = now - timedelta(hours=6)
+    upper = now + timedelta(hours=36)
+    guide: dict[str, list[dict[str, object]]] = {}
+    root = None
+    seen = 0
+
+    with gzip.GzipFile(fileobj=io.BytesIO(compressed), mode="rb") as stream:
+        for event, element in ET.iterparse(stream, events=("start", "end")):
+            if event == "start":
+                if root is None:
+                    root = element
+                continue
+            if element.tag == "programme":
+                seen += 1
+                channel = element.attrib.get("channel", "")
+                if channel in ids:
+                    start = xmltv_time(element.attrib.get("start", ""))
+                    stop = xmltv_time(element.attrib.get("stop", ""))
+                    if start and stop and stop > lower and start < upper:
+                        title_node = element.find("title")
+                        title = "".join(title_node.itertext()).strip() if title_node is not None else ""
+                        if title:
+                            guide.setdefault(channel, []).append({
+                                "title": title,
+                                "start": int(start.timestamp() * 1000),
+                                "stop": int(stop.timestamp() * 1000),
+                            })
+                element.clear()
+                if root is not None and seen % 10000 == 0:
+                    root.clear()
+            elif element.tag == "channel":
+                element.clear()
+
+    for programmes in guide.values():
+        programmes.sort(key=lambda item: int(item["start"]))
+    return guide
+
 def main() -> None:
     print("Downloading live channel IDs...")
     ids = channel_ids(download(CHANNELS_URL).decode("utf-8-sig", errors="replace"))
@@ -56,37 +94,7 @@ def main() -> None:
     print("Downloading compressed XMLTV guide...")
     compressed = download(EPG_URL)
     now = datetime.now(timezone.utc)
-    lower = now - timedelta(hours=6)
-    upper = now + timedelta(hours=36)
-    guide: dict[str, list[dict[str, object]]] = {}
-    seen = 0
-
-    with gzip.GzipFile(fileobj=io.BytesIO(compressed), mode="rb") as stream:
-        for _event, element in ET.iterparse(stream, events=("end",)):
-            if element.tag != "programme":
-                if element.tag == "channel":
-                    element.clear()
-                continue
-            seen += 1
-            channel = element.attrib.get("channel", "")
-            if channel in ids:
-                start = xmltv_time(element.attrib.get("start", ""))
-                stop = xmltv_time(element.attrib.get("stop", ""))
-                if start and stop and stop > lower and start < upper:
-                    title_node = element.find("title")
-                    title = "".join(title_node.itertext()).strip() if title_node is not None else ""
-                    if title:
-                        guide.setdefault(channel, []).append({
-                            "title": title,
-                            "start": int(start.timestamp() * 1000),
-                            "stop": int(stop.timestamp() * 1000),
-                        })
-            element.clear()
-            if seen % 100000 == 0:
-                print(f"Processed {seen:,} programmes; matched channels: {len(guide)}")
-
-    for programmes in guide.values():
-        programmes.sort(key=lambda item: int(item["start"]))
+    guide = parse_guide(compressed, ids, now)
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     payload = {
