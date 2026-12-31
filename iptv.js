@@ -409,7 +409,6 @@
             }
             state.refreshView = render;
             if (!state.channels.length) {
-                state.loading = true;
                 loadCatalogues().then(render);
             } else render();
             return root;
