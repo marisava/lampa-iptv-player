@@ -198,6 +198,14 @@
         addHistory({ title: item.title, url: item.url, logo: item.logo, type: 'channel' });
         if (Lampa.Player && Lampa.Player.iptv) {
             Lampa.Player.iptv({
+                // The native Lampa IPTV player reads the initial stream from the
+                // top-level object before calling onGetChannel().
+                url: item.url,
+                title: item.title,
+                name: item.title,
+                logo: item.logo || '',
+                id: item.id || '',
+                tvg_id: item.id || '',
                 total: state.channels.length,
                 position: Math.max(0, index),
                 onGetChannel: function (position) {
