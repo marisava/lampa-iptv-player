@@ -287,7 +287,9 @@
         if (state.search) {
             var q = state.search.toLowerCase();
             items = items.filter(function (item) {
-                return (item.title + ' ' + (item.group || '')).toLowerCase().indexOf(q) >= 0;
+                var guideText = item.id && state.epg[item.id] ?
+                    state.epg[item.id].map(function (p) { return p.title; }).join(' ') : '';
+                return (item.title + ' ' + (item.group || '') + ' ' + (item.name || '') + ' ' + guideText).toLowerCase().indexOf(q) >= 0;
             });
         }
         return items;
@@ -308,7 +310,7 @@
         '.miptv__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.8em}.miptv__card{background:#111b2b;border:1px solid #22334c;border-radius:.8em;min-height:8.4em;padding:1em;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:.7em;overflow:hidden}',
         '.miptv__card:hover{background:#172a42}.miptv__logo{height:3.3em;display:flex;align-items:center;justify-content:center}.miptv__logo img{max-width:80%;max-height:3.2em;object-fit:contain}.miptv__name{font-weight:700;line-height:1.3}.miptv__meta{font-size:.78em;color:#8ea1bc;display:flex;justify-content:space-between;gap:.5em}',
         '.miptv__empty{padding:2em;color:#98a8bf;background:#111b2b;border-radius:.8em}.miptv__loading{color:#49c9ec;padding:1em 0}',
-        '.miptv__fav{float:right;color:#f4c95d;font-size:1.2em;cursor:pointer}.miptv__pages{display:flex;align-items:center;justify-content:center;gap:1.2em;padding:1.5em}.miptv__pages button{background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}.miptv__pages button:disabled{opacity:.35}',
+        '.miptv__fav{float:right;color:#f4c95d;font-size:1.2em;cursor:pointer}.miptv__recent{white-space:nowrap;max-width:18em;overflow:hidden;text-overflow:ellipsis;background:#111b2c;color:#e7eef9;border:1px solid #27364d;border-radius:.7em;padding:.8em 1em}.miptv__pages{display:flex;align-items:center;justify-content:center;gap:1.2em;padding:1.5em}.miptv__pages button{background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}.miptv__pages button:disabled{opacity:.35}',
         '@media(max-width:760px){.miptv{padding:1em}.miptv__layout{grid-template-columns:1fr}.miptv__nav{flex-direction:row;overflow:auto}.miptv__nav button{white-space:nowrap}.miptv__hero h2{font-size:1.4em}}'
     ].join('');
 
@@ -341,6 +343,14 @@
                     '<h2>Усе телебачення в одному місці</h2><p>Канали наживо, фільми, серіали та програма передач.</p></section>';
                 html += '<div class="miptv__toolbar"><button class="selector" data-screen="channels">Перейти до телеканалів →</button>' +
                     '<button class="selector" data-screen="movies">Фільми</button><button class="selector" data-screen="series">Серіали</button></div>';
+                if (state.history.length) {
+                    html += '<h3>Продовжити перегляд</h3><div class="miptv__groups">';
+                    state.history.slice(0, 6).forEach(function (entry, index) {
+                        html += '<button class="miptv__recent selector" data-history="' + index + '">' +
+                            escapeHtml(entry.title) + '</button>';
+                    });
+                    html += '</div>';
+                }
                 var onAir = epgEnabled() ? state.channels.filter(function (channel) { return (state.epg[channel.id] || []).length; }).slice(0, 5) : [];
                 if (onAir.length) {
                     html += '<h3>Зараз в ефірі</h3><div class="miptv__groups">';
@@ -442,6 +452,15 @@
             });
             root.find('[data-action="refresh"]').on('hover:enter click', function () {
                 loadCatalogues(true).then(render);
+            });
+            root.find('[data-history]').on('hover:enter click', function () {
+                var entry = state.history[Number($(this).attr('data-history'))];
+                if (!entry) return;
+                if (entry.type === 'channel') {
+                    var channel = state.channels.find(function (item) { return item.url === entry.url; });
+                    if (channel) playChannel(channel, state.channels.indexOf(channel));
+                    else if (Lampa.Player && Lampa.Player.play) Lampa.Player.play({ url: entry.url, title: entry.title });
+                } else playVod(entry, entry.type || 'movies');
             });
             root.find('[data-page]').on('hover:enter click', function () {
                 state.page = Math.max(0, state.page + Number($(this).attr('data-page')));
