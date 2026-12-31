@@ -76,7 +76,9 @@
             } else if (line.charAt(0) !== '#') {
                 if (pending) {
                     pending.url = line;
-                    result.push(pending);
+                    // Lampa's native HTML5 player accepts HTTP(S) streams;
+                    // RTMP and other legacy transports cannot be played reliably on Smart TVs.
+                    if (/^https?:\/\//i.test(line)) result.push(pending);
                     pending = null;
                 }
             }
