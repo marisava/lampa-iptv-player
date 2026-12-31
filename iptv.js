@@ -547,79 +547,130 @@
         this.empty = function () {};
     }
 
+    var componentRegistered = false;
+    var menuRegistered = false;
+    var settingsRegistered = false;
+    var lastInitError = '';
+
+    function showInitError(message) {
+        lastInitError = message || 'Невідома помилка ініціалізації';
+        try {
+            if (window.Lampa && Lampa.Noty && Lampa.Noty.show) {
+                Lampa.Noty.show('IPTV Player: ' + lastInitError);
+            }
+        } catch (ignore) {}
+        try {
+            if (window.console && console.error) console.error('[Marisava IPTV]', lastInitError);
+        } catch (ignore2) {}
+    }
+
     function init() {
-        if (!window.Lampa || !Lampa.Component || !Lampa.Activity) return;
-        // Do not block menu registration based on app_digital: different Lampa builds
-        // expose different version values. Playback APIs are checked when used.
-        if (!Lampa.Component.get('marisava_iptv_screen')) {
-            Lampa.Component.add('marisava_iptv_screen', Screen);
-        }
-        if (!document.getElementById(PLUGIN_ID + '_menu')) {
-            var item = $('<li id="' + PLUGIN_ID + '_menu" class="menu__item selector">' +
-                '<div class="menu__ico"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 5h18v14H3zM7 2l5 3 5-3 1 2-6 4-6-4z"/></svg></div>' +
-                '<div class="menu__text">IPTV Player</div></li>');
-            item.on('hover:enter click', function () {
-                state.activeScreen = 'home';
-                Lampa.Activity.push({
-                    url: '', title: 'IPTV Player',
-                    component: 'marisava_iptv_screen', page: 1
-                });
-            });
-            $('.menu .menu__list').eq(0).append(item);
-        }
-        if (Lampa.SettingsApi) {
-            Lampa.SettingsApi.addComponent({
-                component: PLUGIN_ID,
-                name: 'Marisava IPTV',
-                icon: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 5h18v14H3z"/></svg>'
-            });
-            Lampa.SettingsApi.addParam({
-                component: PLUGIN_ID,
-                param: { name: PLUGIN_ID + '_show_epg', type: 'trigger', default: true },
-                field: { name: 'Показувати програму передач (EPG)' },
-                onChange: function () {
-                    if (epgEnabled()) loadEPG().then(function () { if (state.refreshView) state.refreshView(); });
-                    else { state.epg = {}; if (state.refreshView) state.refreshView(); }
+        try {
+            if (!window.Lampa || !Lampa.Component || !Lampa.Activity) return false;
+            if (typeof Lampa.Component.add !== 'function' || typeof Lampa.Activity.push !== 'function') {
+                throw new Error('У цій збірці відсутні Component.add або Activity.push');
+            }
+            if (typeof window.$ !== 'function' && typeof window.jQuery !== 'function') {
+                throw new Error('Не знайдено бібліотеку jQuery Lampa');
+            }
+
+            if (!componentRegistered) {
+                var existing = typeof Lampa.Component.get === 'function' ?
+                    Lampa.Component.get('marisava_iptv_screen') : null;
+                if (!existing) Lampa.Component.add('marisava_iptv_screen', Screen);
+                componentRegistered = true;
+            }
+
+            if (!menuRegistered) {
+                var menuList = $('.menu .menu__list').eq(0);
+                if (!menuList.length) return false;
+
+                if (!document.getElementById(PLUGIN_ID + '_menu')) {
+                    var item = $('<li id="' + PLUGIN_ID + '_menu" class="menu__item selector">' +
+                        '<div class="menu__ico"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 5h18v14H3zM7 2l5 3 5-3 1 2-6 4-6-4z"/></svg></div>' +
+                        '<div class="menu__text">IPTV Player</div></li>');
+                    item.on('hover:enter click', function () {
+                        state.activeScreen = 'home';
+                        Lampa.Activity.push({
+                            url: '', title: 'IPTV Player',
+                            component: 'marisava_iptv_screen', page: 1
+                        });
+                    });
+                    menuList.append(item);
                 }
-            });
+                menuRegistered = !!document.getElementById(PLUGIN_ID + '_menu');
+            }
+
+            if (!settingsRegistered && Lampa.SettingsApi) {
+                try {
+                    Lampa.SettingsApi.addComponent({
+                        component: PLUGIN_ID,
+                        name: 'Marisava IPTV',
+                        icon: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 5h18v14H3z"/></svg>'
+                    });
+                    Lampa.SettingsApi.addParam({
+                        component: PLUGIN_ID,
+                        param: { name: PLUGIN_ID + '_show_epg', type: 'trigger', default: true },
+                        field: { name: 'Показувати програму передач (EPG)' },
+                        onChange: function () {
+                            if (epgEnabled()) loadEPG().then(function () {
+                                if (state.refreshView) state.refreshView();
+                            });
+                            else {
+                                state.epg = {};
+                                if (state.refreshView) state.refreshView();
+                            }
+                        }
+                    });
+                    settingsRegistered = true;
+                } catch (settingsError) {
+                    showInitError('екран додано, але налаштування не зареєстровано: ' +
+                        (settingsError && settingsError.message ? settingsError.message : settingsError));
+                    settingsRegistered = true;
+                }
+            }
+
+            return componentRegistered && menuRegistered;
+        } catch (error) {
+            showInitError(error && error.message ? error.message : error);
+            return false;
         }
     }
 
-    // Lampa may evaluate remote plugins before its public API is fully available.
-    // Register the ready listener as soon as possible, with a bounded retry fallback.
+    // Wait for the public Lampa API and the actual menu DOM before registering.
     var listenerAttached = false;
     var initCompleted = false;
     var bootAttempts = 0;
+    var bootTimer = null;
 
     function tryInit() {
         if (initCompleted) return true;
         if (!window.Lampa) return false;
 
         if (window.appready) {
-            if (!Lampa.Component || !Lampa.Activity) return false;
-            init();
-            initCompleted = true;
-            return true;
+            initCompleted = init();
+            return initCompleted;
         }
 
         if (!listenerAttached && Lampa.Listener && Lampa.Listener.follow) {
             listenerAttached = true;
             Lampa.Listener.follow('app', function (event) {
                 if (event && event.type === 'ready') {
-                    if (Lampa.Component && Lampa.Activity) {
-                        init();
+                    if (init()) {
                         initCompleted = true;
+                        if (bootTimer) {
+                            clearInterval(bootTimer);
+                            bootTimer = null;
+                        }
                     } else {
-                        // The app-ready event can precede component registration on some builds.
                         waitForCore();
                     }
                 }
             });
         }
-        return listenerAttached;
+        return false;
     }
 
-    var bootTimer = null;
     function waitForCore() {
         if (bootTimer) return;
         bootTimer = setInterval(function () {
@@ -630,9 +681,8 @@
             } else if (bootAttempts >= 120) {
                 clearInterval(bootTimer);
                 bootTimer = null;
-                if (window.Lampa && Lampa.Noty) {
-                    Lampa.Noty.show('IPTV Player: не вдалося дочекатися запуску компонентів Lampa.');
-                }
+                showInitError(lastInitError ||
+                    'меню або компоненти Lampa не з’явилися протягом 30 секунд');
             }
         }, 250);
     }
