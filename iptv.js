@@ -251,6 +251,16 @@
                 movie: { title: item.title, name: item.title, poster_path: item.logo },
                 source: 'iptv'
             });
+            if (type === 'series' && Lampa.Player.playlist) {
+                var episodes = state.series.filter(function (entry) {
+                    return entry.group === item.group || entry.name === item.name;
+                });
+                if (episodes.length > 1) {
+                    Lampa.Player.playlist(episodes.map(function (entry) {
+                        return { title: entry.title, url: entry.url };
+                    }));
+                }
+            }
         } else Lampa.Noty.show('Плеєр Lampa недоступний');
     }
 
