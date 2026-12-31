@@ -223,19 +223,39 @@
                 position: Math.max(0, index),
                 onGetChannel: function (position) {
                     var channel = state.channels[position] || item;
-                    return {
-                        url: channel.url,
-                        title: channel.title,
-                        name: channel.title,
-                        logo: channel.logo,
-                        tvg_id: channel.id
+                    var result = {
+                        url: channel.url, title: channel.title, name: channel.title,
+                        logo: channel.logo, id: channel.id, tvg_id: channel.id
                     };
+                    var guide = state.epg[channel.id] || [];
+                    var current = guide.findIndex(function (p) { return p.start <= Date.now() && p.stop > Date.now(); });
+                    if (current < 0) current = guide.findIndex(function (p) { return p.start > Date.now(); });
+                    if (Lampa.Player.programReady) {
+                        Lampa.Player.programReady({ channel: result, position: Math.max(0, current), total: guide.length });
+                    }
+                    return result;
+                },
+                onPlay: function (channel) {
+                    addHistory({ title: channel.title, url: channel.url, logo: channel.logo, type: 'channel' });
                 },
                 onGetProgram: function (channel, position, container) {
-                    var program = state.epg[channel.tvg_id];
-                    if (program && container) {
-                        container.append($('<div class="iptv-epg-current"></div>').text(program.title));
+                    var guide = state.epg[channel.id || channel.tvg_id] || [];
+                    var target = container && container[0] ? container[0] : container;
+                    if (!target) return;
+                    var $target = $(target);
+                    $target.empty();
+                    var offset = Math.max(0, position || 0);
+                    var list = guide.slice(offset, offset + 2);
+                    if (!list.length) {
+                        $target.text('Програма передач недоступна');
+                        return;
                     }
+                    list.forEach(function (program) {
+                        var row = $('<div class="iptv-epg-current"></div>');
+                        var time = new Date(program.start).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+                        row.text(time + '  ' + program.title);
+                        $target.append(row);
+                    });
                 }
             });
         } else {
