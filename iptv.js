@@ -128,6 +128,7 @@
     }
 
     function loadEPG() {
+        if (!epgEnabled()) return Promise.resolve();
         if (!window.DecompressionStream || !window.fetch) {
             state.epgError = 'Цей пристрій не підтримує розпакування EPG';
             return Promise.resolve();
@@ -204,6 +205,11 @@
             timestamp += zone[1] === '+' ? -offset : offset;
         }
         return timestamp;
+    }
+
+    function epgEnabled() {
+        try { return !Lampa.Storage || Lampa.Storage.field(PLUGIN_ID + '_show_epg') !== false; }
+        catch (e) { return true; }
     }
 
     function isFavorite(item) {
@@ -361,7 +367,7 @@
                     '<h2>Усе телебачення в одному місці</h2><p>Канали наживо, фільми, серіали та програма передач.</p></section>';
                 html += '<div class="miptv__toolbar"><button class="selector" data-screen="channels">Перейти до телеканалів →</button>' +
                     '<button class="selector" data-screen="movies">Фільми</button><button class="selector" data-screen="series">Серіали</button></div>';
-                var onAir = state.channels.filter(function (channel) { return (state.epg[channel.id] || []).length; }).slice(0, 5);
+                var onAir = epgEnabled() ? state.channels.filter(function (channel) { return (state.epg[channel.id] || []).length; }).slice(0, 5) : [];
                 if (onAir.length) {
                     html += '<h3>Зараз в ефірі</h3><div class="miptv__groups">';
                     onAir.forEach(function (channel) {
@@ -397,7 +403,7 @@
                 items.forEach(function (item, index) {
                     var absoluteIndex = state.page * pageSize + index;
                     var logo = item.logo ? '<img src="' + escapeHtml(item.logo) + '" alt="">' : '<span>▶</span>';
-                    var guide = state.epg[item.id] || [];
+                    var guide = epgEnabled() ? (state.epg[item.id] || []) : [];
                     var current = guide.find(function (p) { return p.start <= Date.now() && p.stop > Date.now(); });
                     html += '<div class="miptv__card selector" data-item="' + absoluteIndex + '" data-focus-id="item-' + absoluteIndex + '">' +
                         '<span class="miptv__fav" data-fav="' + absoluteIndex + '">' + (isFavorite(item) ? '★' : '☆') + '</span>' +
@@ -558,7 +564,11 @@
             Lampa.SettingsApi.addParam({
                 component: PLUGIN_ID,
                 param: { name: PLUGIN_ID + '_show_epg', type: 'trigger', default: true },
-                field: { name: 'Показувати програму передач (EPG)' }
+                field: { name: 'Показувати програму передач (EPG)' },
+                onChange: function () {
+                    if (epgEnabled()) loadEPG().then(function () { if (state.refreshView) state.refreshView(); });
+                    else { state.epg = {}; if (state.refreshView) state.refreshView(); }
+                }
             });
         }
     }
