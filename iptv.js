@@ -530,6 +530,10 @@
 
     function init() {
         if (!window.Lampa || !Lampa.Component || !Lampa.Activity) return;
+        if (Lampa.Manifest && Lampa.Manifest.app_digital && Lampa.Manifest.app_digital < 185) {
+            if (Lampa.Noty) Lampa.Noty.show('Для IPTV Player потрібна оновлена версія Lampa (app_digital 185 або новіша).');
+            return;
+        }
         if (!Lampa.Component.get('marisava_iptv_screen')) {
             Lampa.Component.add('marisava_iptv_screen', Screen);
         }
