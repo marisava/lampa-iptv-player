@@ -500,7 +500,34 @@
                 state.focusKey = $(this).attr('data-focus-id') || '';
             });
             root.find('[data-item], [data-page]').on('hover:focus', function () {
-                if ($(this).is('[data-item]')) state.focusKey = $(this).attr('data-focus-id') || '';
+                if ($(this).is('[data-item]')) {
+                    state.focusKey = $(this).attr('data-focus-id') || '';
+
+                    // Scroll only the channel/content grid when a card receives focus.
+                    // Do not touch sidebar or category navigation.
+                    var card = this;
+                    var cardRect = card.getBoundingClientRect();
+                    var parent = card.parentNode;
+
+                    while (parent && parent !== document.body && parent !== document.documentElement) {
+                        if (parent.scrollHeight > parent.clientHeight + 2 ||
+                                parent.scrollWidth > parent.clientWidth + 2) {
+                            var parentRect = parent.getBoundingClientRect();
+                            if (cardRect.top < parentRect.top + 12) {
+                                parent.scrollTop -= parentRect.top + 12 - cardRect.top;
+                            } else if (cardRect.bottom > parentRect.bottom - 12) {
+                                parent.scrollTop += cardRect.bottom - parentRect.bottom + 12;
+                            }
+                            if (cardRect.left < parentRect.left + 12) {
+                                parent.scrollLeft -= parentRect.left + 12 - cardRect.left;
+                            } else if (cardRect.right > parentRect.right - 12) {
+                                parent.scrollLeft += cardRect.right - parentRect.right + 12;
+                            }
+                            if (parent.scrollHeight > parent.clientHeight + 2) break;
+                        }
+                        parent = parent.parentNode;
+                    }
+                }
             });
             root.find('[data-fav]').on('click', function (event) {
                 if (event && event.stopPropagation) event.stopPropagation();
