@@ -179,6 +179,21 @@
                         state.epg = map;
                         state.epgLoaded = true;
                         state.epgError = '';
+                        if (Lampa.PlayerIPTV && Lampa.PlayerIPTV.select && Lampa.Player.programReady) {
+                            var activeChannel = Lampa.PlayerIPTV.select();
+                            if (activeChannel && (activeChannel.id || activeChannel.tvg_id)) {
+                                var activeGuide = map[activeChannel.id || activeChannel.tvg_id] || [];
+                                var activePosition = activeGuide.findIndex(function (p) {
+                                    return p.start <= Date.now() && p.stop > Date.now();
+                                });
+                                if (activePosition < 0) activePosition = activeGuide.findIndex(function (p) { return p.start > Date.now(); });
+                                Lampa.Player.programReady({
+                                    channel: activeChannel,
+                                    position: Math.max(0, activePosition),
+                                    total: activeGuide.length
+                                });
+                            }
+                        }
                         if (state.refreshView) state.refreshView();
                         return;
                     }
@@ -435,7 +450,10 @@
             root.find('[data-screen]').on('hover:enter click', function () {
                 state.activeScreen = $(this).attr('data-screen');
                 state.category = 'Усі'; state.search = ''; state.page = 0;
-                if (state.activeScreen !== 'home' && !state.channels.length) loadCatalogues().then(render);
+                var needsChannels = (state.activeScreen === 'channels' || state.activeScreen === 'guide') && !state.channels.length;
+                var needsMovies = state.activeScreen === 'movies' && !state.movies.length;
+                var needsSeries = state.activeScreen === 'series' && !state.series.length;
+                if (needsChannels || needsMovies || needsSeries) loadCatalogues().then(render);
                 else render();
             });
             root.find('[data-group]').on('hover:enter click', function () {
