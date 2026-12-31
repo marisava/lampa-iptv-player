@@ -424,6 +424,17 @@
             }
         }
 
+        function keepFocusedCardVisible(element) {
+            if (!element || typeof element.scrollIntoView !== 'function') return;
+            try {
+                element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            } catch (error) {
+                try {
+                    element.scrollIntoView(false);
+                } catch (fallbackError) {}
+            }
+        }
+
         function bind() {
             root.find('[data-screen]').on('hover:enter', function () {
                 state.activeScreen = $(this).attr('data-screen');
@@ -477,6 +488,7 @@
             });
             root.find('[data-item]').on('hover:focus', function () {
                 state.focusKey = $(this).attr('data-focus-id') || '';
+                keepFocusedCardVisible(this);
             });
             root.find('[data-fav]').on('click', function (event) {
                 if (event && event.stopPropagation) event.stopPropagation();
