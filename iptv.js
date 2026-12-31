@@ -189,7 +189,7 @@
 
     function addHistory(item) {
         state.history = state.history.filter(function (entry) { return entry.url !== item.url; });
-        state.history.unshift({ title: item.title, url: item.url, logo: item.logo, type: item.type || 'channel' });
+        state.history.unshift({ title: item.title, url: item.url, logo: item.logo, type: item.type || 'channel', group: item.group || '', name: item.name || '' });
         state.history = state.history.slice(0, 40);
         saveStore('history', state.history);
     }
@@ -243,7 +243,7 @@
     }
 
     function playVod(item, type) {
-        addHistory({ title: item.title, url: item.url, logo: item.logo, type: type });
+        addHistory({ title: item.title, url: item.url, logo: item.logo, type: type, group: item.group, name: item.name });
         if (Lampa.Player && Lampa.Player.play) {
             Lampa.Player.play({
                 url: item.url,
