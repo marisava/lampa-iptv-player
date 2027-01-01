@@ -20,7 +20,8 @@
         loading: false,
         error: '',
         refreshView: null,
-        focusKey: ''
+        focusKey: '',
+        guideChannelId: ''
     };
 
     if (window[PLUGIN_ID + '_ready']) return;
@@ -318,6 +319,7 @@
         '.miptv__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.8em;max-height:calc(100vh - 18em);overflow-y:auto;overflow-x:hidden;align-content:start;padding:.3em}.miptv__card{background:#111b2b;border:1px solid #22334c;border-radius:.8em;min-height:8.4em;padding:1em;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:.7em;overflow:hidden}',
         '.miptv__card:hover{background:#172a42}.miptv__logo{height:3.3em;display:flex;align-items:center;justify-content:center}.miptv__logo img{max-width:80%;max-height:3.2em;object-fit:contain}.miptv__name{font-weight:700;line-height:1.3}.miptv__meta{font-size:.78em;color:#8ea1bc;display:flex;justify-content:space-between;gap:.5em}',
         '.miptv__empty{padding:2em;color:#98a8bf;background:#111b2b;border-radius:.8em}.miptv__loading{color:#49c9ec;padding:1em 0}',
+        '.miptv__program{background:#111b2b;border:1px solid #263a55;border-radius:.7em;padding:1em;margin:.55em 0}.miptv__program.current{border-color:#35c5e9;background:#123047}.miptv__program-title{font-weight:700;margin-bottom:.45em}.miptv__program-time{font-size:.85em;color:#8ea1bc}.miptv__guide-back{margin:0 0 1em;background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}',
         '.miptv__fav{float:right;color:#f4c95d;font-size:1.2em;cursor:pointer}.miptv__recent{white-space:nowrap;max-width:18em;overflow:hidden;text-overflow:ellipsis;background:#111b2c;color:#e7eef9;border:1px solid #27364d;border-radius:.7em;padding:.8em 1em}.miptv__pages{display:flex;align-items:center;justify-content:center;gap:1.2em;padding:1.5em}.miptv__pages button{background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}.miptv__pages button:disabled{opacity:.35}',
         '@media(max-width:760px){.miptv{padding:1em}.miptv__layout{grid-template-columns:1fr}.miptv__nav{flex-direction:row;overflow:auto}.miptv__nav button{white-space:nowrap}.miptv__hero h2{font-size:1.4em}}'
     ].join('');
@@ -376,6 +378,27 @@
                 if (state.epgError) html += '<div class="miptv__meta">EPG: ' + escapeHtml(state.epgError) + '</div>';
                 html += '<div class="miptv__meta">Телеканали: ' + state.channels.length + ' · Фільми: ' +
                     state.movies.length + ' · Серіали: ' + state.series.length + '</div>';
+            } else if (state.activeScreen === 'guide' && state.guideChannelId) {
+                var guideChannel = state.channels.find(function (channel) { return channel.id === state.guideChannelId; });
+                var programmes = epgEnabled() ? (state.epg[state.guideChannelId] || []) : [];
+                html += '<div class="miptv__eyebrow">MARISAVA IPTV / ПРОГРАМА ПЕРЕДАЧ</div>';
+                html += '<button class="selector miptv__guide-back" data-guide-back="1" data-focus-id="guide-back">← До списку каналів</button>';
+                html += '<h2>' + escapeHtml(guideChannel ? guideChannel.title : 'Програма передач') + '</h2>';
+                if (state.epgError) html += '<div class="miptv__empty">Не вдалося завантажити програму: ' + escapeHtml(state.epgError) + '</div>';
+                else if (!programmes.length) html += '<div class="miptv__empty">Для цього каналу програма передач відсутня.</div>';
+                else {
+                    html += '<div class="miptv__grid">';
+                    programmes.forEach(function (programme) {
+                        var isCurrent = programme.start <= Date.now() && programme.stop > Date.now();
+                        var startTime = programme.start ? new Date(programme.start).toLocaleString() : '';
+                        var stopTime = programme.stop ? new Date(programme.stop).toLocaleTimeString() : '';
+                        html += '<div class="miptv__program' + (isCurrent ? ' current' : '') + '">';
+                        html += '<div class="miptv__program-title">' + (isCurrent ? '● ЗАРАЗ · ' : '') + escapeHtml(programme.title || 'Без назви') + '</div>';
+                        html += '<div class="miptv__program-time">' + escapeHtml(startTime) +
+                            (stopTime ? ' — ' + escapeHtml(stopTime) : '') + '</div></div>';
+                    });
+                    html += '</div>';
+                }
             } else {
                 html += '<div class="miptv__eyebrow">MARISAVA IPTV / КАТАЛОГ</div><h2>' +
                     escapeHtml(nav.filter(function (x) { return x[0] === state.activeScreen; })[0][1]) + '</h2>';
@@ -438,6 +461,7 @@
         function bind() {
             root.find('[data-screen]').on('hover:enter', function () {
                 state.activeScreen = $(this).attr('data-screen');
+                state.guideChannelId = '';
                 state.category = 'Усі'; state.search = ''; state.page = 0;
                 var needsChannels = (state.activeScreen === 'channels' || state.activeScreen === 'guide') && !state.channels.length;
                 var needsMovies = state.activeScreen === 'movies' && !state.movies.length;
@@ -447,6 +471,11 @@
             });
             root.find('[data-group]').on('hover:enter', function () {
                 state.category = $(this).attr('data-group'); state.page = 0; render();
+            });
+            root.find('[data-guide-back]').on('hover:enter', function () {
+                state.guideChannelId = '';
+                state.focusKey = 'screen-guide';
+                render();
             });
             root.find('.miptv__search').on('hover:enter', function () {
                 if (!Lampa.Input || !Lampa.Input.edit) return;
@@ -537,7 +566,15 @@
                 var index = Number($(this).attr('data-item'));
                 var item = currentItems()[index];
                 if (!item) return;
-                if (state.activeScreen === 'channels' || state.activeScreen === 'guide') {
+                if (state.activeScreen === 'guide') {
+                    state.guideChannelId = item.id || item.tvg_id || '';
+                    if (!state.guideChannelId) {
+                        if (Lampa.Noty) Lampa.Noty.show('Для цього каналу немає ідентифікатора програми передач');
+                        return;
+                    }
+                    state.focusKey = 'guide-back';
+                    render();
+                } else if (state.activeScreen === 'channels') {
                     var channelIndex = state.channels.indexOf(item);
                     playChannel(item, channelIndex);
                 } else if (state.activeScreen === 'favorites') {
@@ -580,7 +617,13 @@
                 right: function () { moveFocus('right'); },
                 up: function () { moveFocus('up'); },
                 down: function () { moveFocus('down'); },
-                back: function () { Lampa.Activity.backward(); }
+                back: function () {
+                    if (state.activeScreen === 'guide' && state.guideChannelId) {
+                        state.guideChannelId = '';
+                        state.focusKey = 'screen-guide';
+                        render();
+                    } else Lampa.Activity.backward();
+                }
             });
             Lampa.Controller.toggle(controllerName);
         };
