@@ -8,7 +8,8 @@
         premium: DATA_BASE + 'premium.m3u',
         movies: DATA_BASE + 'movies.m3u',
         series: DATA_BASE + 'series.m3u',
-        epg: 'https://raw.githubusercontent.com/marisava/lampa-iptv-player/main/docs/epg.json'
+        epg: 'https://raw.githubusercontent.com/marisava/lampa-iptv-player/main/docs/epg.json',
+        antenaEpg: 'https://pls.antenna-tv.com/pl/fbvC2kDY9F.xml'
     };
     var state = {
         channels: [], premium: [], movies: [], series: [], epg: {},
@@ -150,11 +151,24 @@
 
     function loadEPG() {
         if (!epgEnabled()) return Promise.resolve();
-        return requestText(URLS.epg).then(function (content) {
-            var payload = JSON.parse(content);
-            state.epg = payload && payload.channels ? payload.channels : {};
+        return Promise.all([
+            requestText(URLS.epg).then(function (content) {
+                var payload = JSON.parse(content);
+                return payload && payload.channels ? payload.channels : {};
+            }).catch(function () { return {}; }),
+            requestText(URLS.antenaEpg).then(parseXmltv).catch(function () { return {}; })
+        ]).then(function (guides) {
+            var merged = {};
+            Object.keys(guides[0] || {}).forEach(function (id) {
+                merged[id] = (guides[0][id] || []).slice();
+            });
+            Object.keys(guides[1] || {}).forEach(function (id) {
+                merged[id] = (merged[id] || []).concat(guides[1][id] || []);
+                merged[id].sort(function (a, b) { return a.start - b.start; });
+            });
+            state.epg = merged;
             state.epgLoaded = true;
-            state.epgError = '';
+            state.epgError = Object.keys(merged).length ? '' : 'Не вдалося завантажити EPG';
             if (Lampa.PlayerIPTV && Lampa.PlayerIPTV.select && Lampa.Player.programReady) {
                 var activeChannel = Lampa.PlayerIPTV.select();
                 if (activeChannel && (activeChannel.id || activeChannel.tvg_id)) {
@@ -171,9 +185,6 @@
                 }
             }
             if (state.refreshView) state.refreshView();
-        }).catch(function (error) {
-            state.epgError = error && error.message ? error.message : 'Не вдалося завантажити EPG';
-            throw error;
         });
     }
 
@@ -188,6 +199,31 @@
             timestamp += zone[1] === '+' ? -offset : offset;
         }
         return timestamp;
+    }
+
+    function parseXmltv(content) {
+        var result = {};
+        try {
+            if (!window.DOMParser) return result;
+            var documentXml = new window.DOMParser().parseFromString(String(content || ''), 'application/xml');
+            if (documentXml.getElementsByTagName('parsererror').length) return result;
+            var programmes = documentXml.getElementsByTagName('programme');
+            for (var i = 0; i < programmes.length; i++) {
+                var node = programmes[i];
+                var channelId = node.getAttribute('channel') || '';
+                var start = parseXmltvDate(node.getAttribute('start') || '');
+                var stop = parseXmltvDate(node.getAttribute('stop') || '');
+                var titleNode = node.getElementsByTagName('title')[0];
+                var title = titleNode ? String(titleNode.textContent || titleNode.text || '').trim() : '';
+                if (!channelId || !start || !stop || stop <= start || !title) continue;
+                if (!result[channelId]) result[channelId] = [];
+                result[channelId].push({ title: title, start: start, stop: stop });
+            }
+            Object.keys(result).forEach(function (id) {
+                result[id].sort(function (a, b) { return a.start - b.start; });
+            });
+        } catch (error) {}
+        return result;
     }
 
     function epgEnabled() {
