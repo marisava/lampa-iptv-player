@@ -49,15 +49,16 @@ test('M3U parser handles a UTF-8 BOM and Windows newlines', () => {
 
 
 test('Premium M3U metadata is parsed and language eligibility is strict', () => {
-    const fixture = '#EXTM3U\n#EXTINF:-1 group-title="Premium ресурс" audio-lang="uk,ru" video-quality="HD" source-name="Official" stream-status="verified",Premium movie channel\nhttps://example.test/premium.m3u8';
+    const fixture = '#EXTM3U\\n#EXTINF:-1 group-title="Premium ресурс" audio-lang="uk" video-quality="HD" source-name="Official" stream-status="verified",Premium movie channel\\nhttps://example.test/premium.m3u8';
     const item = parseM3U(fixture)[0];
-    assert.equal(item.audioLang, 'uk,ru');
+    assert.equal(item.audioLang, 'uk');
     assert.equal(item.quality, 'HD');
     assert.equal(item.source, 'Official');
     assert.equal(item.streamStatus, 'verified');
     const premiumFunctions = extractBetween('    function isPremiumLanguageAllowed(item) {', '    function uniqueGroups(items) {');
-    const isPremiumLanguageAllowed = new Function(premiumFunctions + '\nreturn isPremiumLanguageAllowed;')();
+    const isPremiumLanguageAllowed = new Function(premiumFunctions + '\\nreturn isPremiumLanguageAllowed;')();
     assert.equal(isPremiumLanguageAllowed(item), true);
+    assert.equal(isPremiumLanguageAllowed({ audioLang: 'ru' }), true);
     assert.equal(isPremiumLanguageAllowed({ audioLang: 'en,de' }), false);
     assert.equal(isPremiumLanguageAllowed({ audioLang: '' }), false);
 });
