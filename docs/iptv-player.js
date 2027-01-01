@@ -305,7 +305,7 @@
     }
 
     var STYLE = [
-        '.miptv{color:#f4f7ff;background:#080d19;min-height:100%;padding:2.2em 2.6em 3em;box-sizing:border-box;font-family:Arial,sans-serif}',
+        '.miptv{position:relative;top:-1.6em;color:#f4f7ff;background:#080d19;min-height:100%;padding:2.2em 2.6em 3em;box-sizing:border-box;font-family:Arial,sans-serif}',
         '.miptv *{box-sizing:border-box}.miptv__top{display:flex;align-items:center;justify-content:space-between;margin-bottom:2em}',
         '.miptv__brand{font-size:1.65em;font-weight:800;letter-spacing:.08em}.miptv__brand span{color:#36c7ed}',
         '.miptv__status{color:#8290a8;font-size:.9em}.miptv__layout{display:grid;grid-template-columns:13em minmax(0,1fr);gap:2em}',
@@ -357,7 +357,7 @@
                 if (state.history.length) {
                     html += '<h3>Продовжити перегляд</h3><div class="miptv__groups">';
                     state.history.slice(0, 6).forEach(function (entry, index) {
-                        html += '<button class="miptv__recent selector" data-history="' + index + '">' +
+                        html += '<button class="miptv__recent selector" data-history="' + index + '" data-focus-id="home-history-' + index + '">' +
                             escapeHtml(entry.title) + '</button>';
                     });
                     html += '</div>';
@@ -367,12 +367,26 @@
                     html += '<h3>Зараз в ефірі</h3><div class="miptv__groups">';
                     onAir.forEach(function (channel) {
                         var currentProgram = (state.epg[channel.id] || []).find(function (p) { return p.start <= Date.now() && p.stop > Date.now(); });
-                    html += '<div class="miptv__card"><div class="miptv__name">' + escapeHtml(channel.title) +
-                            '</div><div class="miptv__meta">' + escapeHtml(currentProgram ? currentProgram.title : 'Програма передач') + '</div></div>';
+                    html += '<button class="miptv__card selector" data-home-channel="' + state.channels.indexOf(channel) + '" data-focus-id="home-channel-' + state.channels.indexOf(channel) + '"><div class="miptv__name">' + escapeHtml(channel.title) +
+                            '</div><div class="miptv__meta">' + escapeHtml(currentProgram ? currentProgram.title : 'Програма передач') + '</div></button>';
                     });
                     html += '</div>';
                 } else {
                     html += '<div class="miptv__meta">Програма передач завантажується разом із каталогом.</div>';
+                }
+                if (state.movies.length) {
+                    html += '<h3>Фільми</h3><div class="miptv__groups">';
+                    state.movies.slice(0, 8).forEach(function (movie, index) {
+                        html += '<button class="miptv__recent selector" data-home-vod="movies" data-home-index="' + index + '" data-focus-id="home-movie-' + index + '">' + escapeHtml(movie.title) + '</button>';
+                    });
+                    html += '</div>';
+                }
+                if (state.series.length) {
+                    html += '<h3>Серіали</h3><div class="miptv__groups">';
+                    state.series.slice(0, 8).forEach(function (series, index) {
+                        html += '<button class="miptv__recent selector" data-home-vod="series" data-home-index="' + index + '" data-focus-id="home-series-' + index + '">' + escapeHtml(series.title) + '</button>';
+                    });
+                    html += '</div>';
                 }
                 if (state.loading) html += '<div class="miptv__loading">Завантаження каталогів…</div>';
                 if (state.epgError) html += '<div class="miptv__meta">EPG: ' + escapeHtml(state.epgError) + '</div>';
@@ -501,6 +515,17 @@
             });
             root.find('[data-action="refresh"]').on('hover:enter', function () {
                 loadCatalogues(true).then(render);
+            });
+            root.find('[data-home-channel]').on('hover:enter', function () {
+                var index = Number($(this).attr('data-home-channel'));
+                var channel = state.channels[index];
+                if (channel) playChannel(channel, index);
+            });
+            root.find('[data-home-vod]').on('hover:enter', function () {
+                var type = $(this).attr('data-home-vod');
+                var index = Number($(this).attr('data-home-index'));
+                var item = (type === 'series' ? state.series : state.movies)[index];
+                if (item) playVod(item, type);
             });
             root.find('[data-history]').on('hover:enter', function () {
                 var entry = state.history[Number($(this).attr('data-history'))];
