@@ -162,9 +162,27 @@
             Object.keys(guides[0] || {}).forEach(function (id) {
                 merged[id] = (guides[0][id] || []).slice();
             });
-            Object.keys(guides[1] || {}).forEach(function (id) {
-                merged[id] = (merged[id] || []).concat(guides[1][id] || []);
+            var antennaGuide = guides[1] || { programmes: {}, namesById: {} };
+            Object.keys(antennaGuide.programmes || {}).forEach(function (id) {
+                merged[id] = (merged[id] || []).concat(antennaGuide.programmes[id] || []);
                 merged[id].sort(function (a, b) { return a.start - b.start; });
+            });
+            var namesToId = {};
+            var ambiguousNames = {};
+            Object.keys(antennaGuide.namesById || {}).forEach(function (id) {
+                (antennaGuide.namesById[id] || []).forEach(function (name) {
+                    var key = normalizeEpgName(name);
+                    if (!key) return;
+                    if (namesToId[key] && namesToId[key] !== id) ambiguousNames[key] = true;
+                    else namesToId[key] = id;
+                });
+            });
+            state.channels.forEach(function (channel) {
+                var currentGuide = channel.id && merged[channel.id];
+                if (currentGuide && currentGuide.length) return;
+                var key = normalizeEpgName(channel.title);
+                var match = namesToId[key] || namesToId[normalizeEpgName(channel.name)];
+                if (match && !ambiguousNames[key]) channel.id = match;
             });
             state.epg = merged;
             state.epgLoaded = true;
@@ -203,10 +221,23 @@
 
     function parseXmltv(content) {
         var result = {};
+        var namesById = {};
         try {
-            if (!window.DOMParser) return result;
+            if (!window.DOMParser) return { programmes: result, namesById: namesById };
             var documentXml = new window.DOMParser().parseFromString(String(content || ''), 'application/xml');
-            if (documentXml.getElementsByTagName('parsererror').length) return result;
+            if (documentXml.getElementsByTagName('parsererror').length) return { programmes: result, namesById: namesById };
+            var channels = documentXml.getElementsByTagName('channel');
+            for (var c = 0; c < channels.length; c++) {
+                var channelNode = channels[c];
+                var id = channelNode.getAttribute('id') || '';
+                if (!id) continue;
+                namesById[id] = [];
+                var displayNames = channelNode.getElementsByTagName('display-name');
+                for (var n = 0; n < displayNames.length; n++) {
+                    var displayName = String(displayNames[n].textContent || displayNames[n].text || '').trim();
+                    if (displayName) namesById[id].push(displayName);
+                }
+            }
             var programmes = documentXml.getElementsByTagName('programme');
             for (var i = 0; i < programmes.length; i++) {
                 var node = programmes[i];
@@ -223,7 +254,12 @@
                 result[id].sort(function (a, b) { return a.start - b.start; });
             });
         } catch (error) {}
-        return result;
+        return { programmes: result, namesById: namesById };
+    }
+
+    function normalizeEpgName(value) {
+        return String(value || '').toLowerCase().replace(/^(?:antenna|кадр)\s+/i, '')
+            .replace(/ё/g, 'е').replace(/[^a-zа-яіїєґ0-9]+/gi, ' ').replace(/\s+/g, ' ').trim();
     }
 
     function epgEnabled() {
