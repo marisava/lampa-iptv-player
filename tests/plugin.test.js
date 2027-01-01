@@ -49,14 +49,14 @@ test('M3U parser handles a UTF-8 BOM and Windows newlines', () => {
 
 
 test('Premium M3U metadata is parsed and language eligibility is strict', () => {
-    const fixture = '#EXTM3U\\n#EXTINF:-1 group-title="Premium ресурс" audio-lang="uk" video-quality="HD" source-name="Official" stream-status="verified",Premium movie channel\\nhttps://example.test/premium.m3u8';
+    const fixture = '#EXTM3U\n#EXTINF:-1 group-title="Premium ресурс" audio-lang="uk" video-quality="HD" source-name="Official" stream-status="verified",Premium movie channel\nhttps://example.test/premium.m3u8';
     const item = parseM3U(fixture)[0];
     assert.equal(item.audioLang, 'uk');
     assert.equal(item.quality, 'HD');
     assert.equal(item.source, 'Official');
     assert.equal(item.streamStatus, 'verified');
     const premiumFunctions = extractBetween('    function isPremiumLanguageAllowed(item) {', '    function uniqueGroups(items) {');
-    const isPremiumLanguageAllowed = new Function(premiumFunctions + '\\nreturn isPremiumLanguageAllowed;')();
+    const isPremiumLanguageAllowed = new Function(premiumFunctions + '\nreturn isPremiumLanguageAllowed;')();
     assert.equal(isPremiumLanguageAllowed(item), true);
     assert.equal(isPremiumLanguageAllowed({ audioLang: 'ru' }), true);
     assert.equal(isPremiumLanguageAllowed({ audioLang: 'en,de' }), false);
@@ -79,7 +79,7 @@ test('HTML output escapes untrusted playlist metadata', () => {
 test('plugin integrates with native Lampa IPTV, EPG and TV navigation APIs', () => {
     assert.match(source, /Lampa\.Player\.iptv/);
     assert.match(source, /Lampa\.Player\.programReady/);
-    assert.match(source, /Lampa\.Controller\.add\('content'/);
+    assert.match(source, /Lampa\.Controller\.add\(controllerName/);
     assert.match(source, /Lampa\.Activity\.push/);
     assert.match(source, /Lampa\.Input\.edit/);
     assert.match(source, /Lampa\.Player\.playlist/);
