@@ -293,11 +293,11 @@
 
     function isPremiumLanguageAllowed(item) {
         var language = String(item.audioLang || '').toLowerCase();
-        return /(^|[,;\\s])(uk|ua|ukr|ukrainian|українська|ru|rus|russian|російська)([,;\\s]|$)/i.test(language);
+        return /(^|[,;\s])(uk|ua|ukr|ukrainian|українська|ru|rus|russian|російська)([,;\s]|$)/i.test(language);
     }
 
     function premiumQualityRank(value) {
-        var quality = String(value || '').toUpperCase().replace(/\\s+/g, '');
+        var quality = String(value || '').toUpperCase().replace(/\s+/g, '');
         if (quality === 'HD' || quality === '720P') return 1;
         if (quality === 'FHD' || quality === 'FULLHD' || quality === '1080P') return 2;
         if (quality === '4K' || quality === 'UHD' || quality === '2160P' || quality === '8K') return 3;
