@@ -5,14 +5,13 @@
     var DATA_BASE = 'https://raw.githubusercontent.com/marisava/iptv/main/docs/';
     var URLS = {
         channels: DATA_BASE + 'channels.m3u',
-        antena: DATA_BASE + 'antena-tv.m3u',
         premium: DATA_BASE + 'premium.m3u',
         movies: DATA_BASE + 'movies.m3u',
         series: DATA_BASE + 'series.m3u',
         epg: 'https://raw.githubusercontent.com/marisava/lampa-iptv-player/main/docs/epg.json'
     };
     var state = {
-        channels: [], premium: [], antena: [], movies: [], series: [], epg: {},
+        channels: [], premium: [], movies: [], series: [], epg: {},
         favorites: readStore('favorites', []),
         history: readStore('history', []),
         activeScreen: 'home',
@@ -124,8 +123,7 @@
                     item.groups = ['Premium ресурс'];
                 });
                 state.premium.sort(function (a, b) { return premiumQualityRank(a.quality) - premiumQualityRank(b.quality); });
-            }),
-            requestText(URLS.antena).then(function (value) { state.antena = parseM3U(value); })
+            })
         ];
         return Promise.all(jobs.map(function (job) {
             return job.catch(function (error) { return error; });
@@ -136,12 +134,8 @@
             if (results[1] instanceof Error) failed.push('Фільми');
             if (results[2] instanceof Error) failed.push('Серіали');
             if (results[3] instanceof Error) failed.push('Premium ресурс');
-            if (results[4] instanceof Error) failed.push('Antena TV');
             if (!(results[0] instanceof Error) && !(results[3] instanceof Error)) {
                 state.channels = state.channels.concat(state.premium);
-            }
-            if (!(results[4] instanceof Error)) {
-                state.channels = state.channels.concat(state.antena);
             }
             if (!state.channels.length && !state.movies.length && !state.series.length) {
                 state.error = 'Не вдалося завантажити каталоги: ' + failed.join(', ');
