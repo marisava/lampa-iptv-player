@@ -137,9 +137,11 @@
             if (results[2] instanceof Error) failed.push('Серіали');
             if (results[3] instanceof Error) failed.push('Premium ресурс');
             if (results[4] instanceof Error) failed.push('Antena TV');
-            if (!(results[0] instanceof Error)) {
-                if (!(results[3] instanceof Error)) state.channels = state.channels.concat(state.premium);
-                if (!(results[4] instanceof Error)) state.channels = state.channels.concat(state.antena);
+            if (!(results[0] instanceof Error) && !(results[3] instanceof Error)) {
+                state.channels = state.channels.concat(state.premium);
+            }
+            if (!(results[4] instanceof Error)) {
+                state.channels = state.channels.concat(state.antena);
             }
             if (!state.channels.length && !state.movies.length && !state.series.length) {
                 state.error = 'Не вдалося завантажити каталоги: ' + failed.join(', ');
