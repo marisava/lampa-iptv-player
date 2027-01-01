@@ -503,29 +503,17 @@
                 if ($(this).is('[data-item]')) {
                     state.focusKey = $(this).attr('data-focus-id') || '';
 
-                    // Scroll only the channel/content grid when a card receives focus.
-                    // Do not touch sidebar or category navigation.
+                    // Scroll the channel grid itself; never scroll the sidebar or page.
                     var card = this;
-                    var cardRect = card.getBoundingClientRect();
-                    var parent = card.parentNode;
-
-                    while (parent && parent !== document.body && parent !== document.documentElement) {
-                        if (parent.scrollHeight > parent.clientHeight + 2 ||
-                                parent.scrollWidth > parent.clientWidth + 2) {
-                            var parentRect = parent.getBoundingClientRect();
-                            if (cardRect.top < parentRect.top + 12) {
-                                parent.scrollTop -= parentRect.top + 12 - cardRect.top;
-                            } else if (cardRect.bottom > parentRect.bottom - 12) {
-                                parent.scrollTop += cardRect.bottom - parentRect.bottom + 12;
-                            }
-                            if (cardRect.left < parentRect.left + 12) {
-                                parent.scrollLeft -= parentRect.left + 12 - cardRect.left;
-                            } else if (cardRect.right > parentRect.right - 12) {
-                                parent.scrollLeft += cardRect.right - parentRect.right + 12;
-                            }
-                            if (parent.scrollHeight > parent.clientHeight + 2) break;
+                    var grid = $(card).closest('.miptv__grid')[0];
+                    if (grid) {
+                        var cardRect = card.getBoundingClientRect();
+                        var gridRect = grid.getBoundingClientRect();
+                        if (cardRect.top < gridRect.top + 8) {
+                            grid.scrollTop -= gridRect.top + 8 - cardRect.top;
+                        } else if (cardRect.bottom > gridRect.bottom - 8) {
+                            grid.scrollTop += cardRect.bottom - gridRect.bottom + 8;
                         }
-                        parent = parent.parentNode;
                     }
                 }
             });
