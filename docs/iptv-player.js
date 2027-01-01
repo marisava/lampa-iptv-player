@@ -5,13 +5,14 @@
     var DATA_BASE = 'https://raw.githubusercontent.com/marisava/iptv/main/docs/';
     var URLS = {
         channels: DATA_BASE + 'channels.m3u',
+        antena: DATA_BASE + 'antena-tv.m3u',
         premium: DATA_BASE + 'premium.m3u',
         movies: DATA_BASE + 'movies.m3u',
         series: DATA_BASE + 'series.m3u',
         epg: 'https://raw.githubusercontent.com/marisava/lampa-iptv-player/main/docs/epg.json'
     };
     var state = {
-        channels: [], premium: [], movies: [], series: [], epg: {},
+        channels: [], premium: [], antena: [], movies: [], series: [], epg: {},
         favorites: readStore('favorites', []),
         history: readStore('history', []),
         activeScreen: 'home',
@@ -123,7 +124,8 @@
                     item.groups = ['Premium ресурс'];
                 });
                 state.premium.sort(function (a, b) { return premiumQualityRank(a.quality) - premiumQualityRank(b.quality); });
-            })
+            }),
+            requestText(URLS.antena).then(function (value) { state.antena = parseM3U(value); })
         ];
         return Promise.all(jobs.map(function (job) {
             return job.catch(function (error) { return error; });
@@ -134,8 +136,10 @@
             if (results[1] instanceof Error) failed.push('Фільми');
             if (results[2] instanceof Error) failed.push('Серіали');
             if (results[3] instanceof Error) failed.push('Premium ресурс');
-            if (!(results[0] instanceof Error) && !(results[3] instanceof Error)) {
-                state.channels = state.channels.concat(state.premium);
+            if (results[4] instanceof Error) failed.push('Antena TV');
+            if (!(results[0] instanceof Error)) {
+                if (!(results[3] instanceof Error)) state.channels = state.channels.concat(state.premium);
+                if (!(results[4] instanceof Error)) state.channels = state.channels.concat(state.antena);
             }
             if (!state.channels.length && !state.movies.length && !state.series.length) {
                 state.error = 'Не вдалося завантажити каталоги: ' + failed.join(', ');
@@ -322,7 +326,10 @@
             state.activeScreen === 'history' ? state.history : state.channels;
 
         if (state.category !== 'Усі' && ['channels', 'guide', 'movies', 'series'].indexOf(state.activeScreen) >= 0) {
-            items = items.filter(function (item) { return (item.groups || [item.group || 'Інше']).indexOf(state.category) >= 0; });
+            items = items.filter(function (item) {
+                var itemGroups = item.groups || [item.group || 'Інше'];
+                return itemGroups.indexOf(state.category) >= 0;
+            });
         }
         if (state.search) {
             var q = state.search.toLowerCase();
@@ -375,6 +382,12 @@
                 state.activeScreen === 'series' ? state.series : state.channels);
             if (['channels', 'guide'].indexOf(state.activeScreen) >= 0 && groups.indexOf('Premium ресурс') < 0) {
                 groups.push('Premium ресурс');
+            }
+            // Antena TV is a parent category; reveal its original source groups only after entering it.
+            if (state.category === 'Antena TV') {
+                groups = ['Усі категорії'].concat(groups.filter(function (group) { return group.indexOf('Antena TV / ') === 0; }));
+            } else {
+                groups = groups.filter(function (group) { return group.indexOf('Antena TV / ') !== 0; });
             }
             var html = '<div class="miptv__top"><div class="miptv__brand">MARISA<span>VA</span> IPTV</div>' +
                 '<div class="miptv__status">SMART TV PLAYER</div></div><div class="miptv__layout"><aside class="miptv__nav">';
@@ -455,8 +468,10 @@
                 if (['channels', 'guide', 'movies', 'series'].indexOf(state.activeScreen) >= 0) {
                     html += '<div class="miptv__groups">';
                     groups.forEach(function (group) {
-                        html += '<button class="selector ' + (state.category === group ? 'active' : '') +
-                            '" data-group="' + escapeHtml(group) + '">' + escapeHtml(group) + '</button>';
+                        var groupValue = group === 'Усі категорії' ? 'Antena TV' : group;
+                        var groupLabel = group === 'Усі категорії' ? '← Усі канали Antena TV' : group.replace('Antena TV / ', '');
+                        html += '<button class="selector ' + (state.category === groupValue ? 'active' : '') +
+                            '" data-group="' + escapeHtml(groupValue) + '">' + escapeHtml(groupLabel) + '</button>';
                     });
                     html += '</div>';
                 }
