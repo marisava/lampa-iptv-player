@@ -381,7 +381,7 @@
             }
             // Antena TV is a parent category; reveal its original source groups only after entering it.
             if (state.category === 'Antena TV') {
-                groups = ['Усі категорії'].concat(groups.filter(function (group) { return group.indexOf('Antena TV / ') === 0; }));
+                groups = ['Усі', 'Усі категорії'].concat(groups.filter(function (group) { return group.indexOf('Antena TV / ') === 0; }));
             } else {
                 groups = groups.filter(function (group) { return group.indexOf('Antena TV / ') !== 0; });
             }
@@ -465,7 +465,8 @@
                     html += '<div class="miptv__groups">';
                     groups.forEach(function (group) {
                         var groupValue = group === 'Усі категорії' ? 'Antena TV' : group;
-                        var groupLabel = group === 'Усі категорії' ? '← Усі канали Antena TV' : group.replace('Antena TV / ', '');
+                        var groupLabel = group === 'Усі категорії' ? 'Усі категорії Antena TV' :
+                            group === 'Усі' ? '← До всіх каналів' : group.replace('Antena TV / ', '');
                         html += '<button class="selector ' + (state.category === groupValue ? 'active' : '') +
                             '" data-group="' + escapeHtml(groupValue) + '">' + escapeHtml(groupLabel) + '</button>';
                     });
