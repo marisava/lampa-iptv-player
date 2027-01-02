@@ -424,15 +424,15 @@
         '.miptv{position:relative;top:0;color:#f4f7ff;background:#080d19;width:100%;height:100vh;min-height:100vh;padding:1em 1.5em;overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box;font-family:Arial,sans-serif}',
         '.miptv *{box-sizing:border-box}.miptv__top{display:flex;align-items:center;justify-content:space-between;margin-bottom:.8em;flex:0 0 auto}',
         '.miptv__brand{font-size:1.45em;font-weight:800;letter-spacing:.08em}.miptv__brand span{color:#36c7ed}',
-        '.miptv__status{color:#8290a8;font-size:.85em}.miptv__layout{display:grid;grid-template-columns:11em minmax(0,1fr);gap:1.2em;flex:1 1 auto;min-height:0;height:100%}',
+        '.miptv__status{color:#8290a8;font-size:.85em}.miptv__layout{display:grid;grid-template-columns:11em minmax(0,1fr);gap:1.2em;flex:1 1 auto;min-height:0;height:100%;overflow:hidden}',
         '.miptv__nav{display:flex;flex-direction:column;gap:.55em;min-height:0;overflow-y:auto}.miptv__nav button{background:#111b2c;border:1px solid transparent;border-radius:.7em;color:#b9c5d8;padding:.9em;text-align:left;font-size:1em;flex:0 0 auto}',
         '.miptv__nav button.active{background:#12354b;color:#fff;border-color:#29bde6}.miptv button.selector:focus,.miptv button:focus,.miptv .selector.focus{outline:3px solid #43d2f5;outline-offset:3px;border-color:#43d2f5;box-shadow:0 0 0 2px rgba(67,210,245,.22);position:relative;z-index:2}',
-        '.miptv__main{min-width:0;min-height:0;height:100%;overflow-y:auto;padding-right:.3em}.miptv__hero{background:linear-gradient(110deg,#102c45,#101b31 62%,#17213a);border:1px solid #243b59;border-radius:1.1em;padding:1.8em 2em;margin-bottom:1.5em}',
+        '.miptv__main{min-width:0;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 .3em .8em 0;scrollbar-width:thin}.miptv__hero{background:linear-gradient(110deg,#102c45,#101b31 62%,#17213a);border:1px solid #243b59;border-radius:1.1em;padding:1.8em 2em;margin-bottom:1.5em}',
         '.miptv__eyebrow{color:#45c8ed;text-transform:uppercase;letter-spacing:.15em;font-size:.75em;font-weight:bold}.miptv__hero h2{font-size:2em;margin:.45em 0}.miptv__hero p{color:#aab8cc;margin:0}',
         '.miptv__toolbar{display:flex;gap:.8em;align-items:center;flex-wrap:wrap;margin:1em 0 1.2em}.miptv__toolbar input{background:#111b2c;border:1px solid #2a3b55;border-radius:.6em;color:#fff;padding:.8em 1em;min-width:16em;font-size:1em}.miptv__search-label{color:#45c8ed;font-weight:bold;white-space:nowrap}',
         '.miptv__toolbar button{background:#17243a;color:#dce8f7;border:1px solid #2b405e;border-radius:.6em;padding:.75em 1em}',
         '.miptv__groups{display:flex;gap:.5em;overflow-x:auto;overflow-y:hidden;padding:.3em 0 1em;flex:0 0 auto}.miptv__groups button{white-space:nowrap;background:#111b2c;color:#aebbd0;border:1px solid #27364d;border-radius:2em;padding:.55em .9em;flex:0 0 auto}.miptv__groups button.active{background:#16415a;color:#fff;border-color:#35c5e9}',
-        '.miptv__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.8em;max-height:calc(100vh - 18em);overflow-y:auto;overflow-x:hidden;align-content:start;padding:.3em}.miptv__card{background:#111b2b;border:1px solid #22334c;border-radius:.8em;min-height:8.4em;padding:1em;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:.7em;overflow:hidden}',
+        '.miptv__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.8em;max-height:none;overflow:visible;align-content:start;padding:.3em}.miptv__card{background:#111b2b;border:1px solid #22334c;border-radius:.8em;min-height:8.4em;padding:1em;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:.7em;overflow:hidden}',
         '.miptv__card:hover{background:#172a42}.miptv__logo{height:3.3em;display:flex;align-items:center;justify-content:center}.miptv__logo img{max-width:80%;max-height:3.2em;object-fit:contain}.miptv__name{font-weight:700;line-height:1.3}.miptv__meta{font-size:.78em;color:#8ea1bc;display:flex;justify-content:space-between;gap:.5em}.miptv__tags{display:flex;gap:.35em;flex-wrap:wrap}.miptv__tag{font-size:.68em;color:#bfefff;background:#15384c;border:1px solid #285b73;border-radius:1em;padding:.2em .5em}',
         '.miptv__empty{padding:1.3em;color:#98a8bf;background:#111b2b;border-radius:.8em;flex:0 0 auto}.miptv__loading{color:#49c9ec;padding:.7em 0;flex:0 0 auto}',
         '.miptv__preview{display:grid;grid-template-columns:minmax(12em,.9fr) minmax(0,1.1fr);gap:1.2em;background:#0e1929;border:1px solid #29415e;border-radius:1em;padding:1em;margin:1em 0 1.2em;min-height:11em}',
@@ -563,8 +563,9 @@
             ];
             var isHome = state.activeScreen === 'home';
             var allItems = currentItems();
-            var pageSize = 60;
-            var pageCount = Math.max(1, Math.ceil(allItems.length / pageSize));
+            // Render the full catalogue in one scrollable collection; avoid hidden pages and page buttons.
+            var pageSize = Math.max(1, allItems.length);
+            var pageCount = 1;
             state.page = Math.max(0, Math.min(state.page, pageCount - 1));
             var items = allItems.slice(state.page * pageSize, (state.page + 1) * pageSize);
             var groups = uniqueGroups(state.activeScreen === 'movies' ? state.movies :
@@ -740,18 +741,54 @@
             return true;
         }
 
+        function switchScreen(screen, focusId) {
+            if (!screen || state.activeScreen === screen) return;
+            stopPreview();
+            state.activeScreen = screen;
+            state.focusKey = screen === 'channels' ? 'iptv-search' : (focusId || 'screen-' + screen);
+            state.guideChannelId = '';
+            state.category = 'Усі';
+            state.search = '';
+            state.page = 0;
+            var needsChannels = (screen === 'channels' || screen === 'guide') && !state.channels.length;
+            var needsMovies = screen === 'movies' && !state.movies.length;
+            var needsSeries = screen === 'series' && !state.series.length;
+            if (needsChannels || needsMovies || needsSeries) loadCatalogues().then(render);
+            render();
+        }
+
+        function scrollFocusedElement(element) {
+            if (!element || !element.getBoundingClientRect) return;
+            var parent = element.parentElement;
+            while (parent && parent !== root[0]) {
+                if (parent.classList && (
+                    parent.classList.contains('miptv__main') ||
+                    parent.classList.contains('miptv__grid') ||
+                    parent.classList.contains('miptv__groups') ||
+                    parent.classList.contains('miptv__nav')
+                )) {
+                    var rect = element.getBoundingClientRect();
+                    var box = parent.getBoundingClientRect();
+                    if (parent.scrollHeight > parent.clientHeight + 2) {
+                        if (rect.top < box.top + 8) parent.scrollTop -= box.top + 8 - rect.top;
+                        else if (rect.bottom > box.bottom - 8) parent.scrollTop += rect.bottom - box.bottom + 8;
+                    }
+                    if (parent.scrollWidth > parent.clientWidth + 2) {
+                        if (rect.left < box.left + 8) parent.scrollLeft -= box.left + 8 - rect.left;
+                        else if (rect.right > box.right - 8) parent.scrollLeft += rect.right - box.right + 8;
+                    }
+                }
+                parent = parent.parentElement;
+            }
+        }
+
         function bind() {
-            root.find('[data-screen]').on('hover:enter', function () {
-                stopPreview();
-                state.activeScreen = $(this).attr('data-screen');
-                state.focusKey = state.activeScreen === 'channels' ? 'iptv-search' : ($(this).attr('data-focus-id') || '');
-                state.guideChannelId = '';
-                state.category = 'Усі'; state.search = ''; state.page = 0;
-                var needsChannels = (state.activeScreen === 'channels' || state.activeScreen === 'guide') && !state.channels.length;
-                var needsMovies = state.activeScreen === 'movies' && !state.movies.length;
-                var needsSeries = state.activeScreen === 'series' && !state.series.length;
-                if (needsChannels || needsMovies || needsSeries) loadCatalogues().then(render);
-                else render();
+            root.find('[data-screen]').on('hover:focus', function () {
+                var screen = $(this).attr('data-screen');
+                var focusId = $(this).attr('data-focus-id') || ('screen-' + screen);
+                if (screen !== state.activeScreen) switchScreen(screen, focusId);
+            }).on('hover:enter', function () {
+                switchScreen($(this).attr('data-screen'), $(this).attr('data-focus-id'));
             });
             root.find('[data-group]').on('hover:enter', function () {
                 state.category = $(this).attr('data-group');
@@ -827,26 +864,15 @@
                 else if (itemRect.right > stripRect.right) strip.scrollLeft += (itemRect.right - stripRect.right) + 12;
             });
             root.find('[data-screen]').on('hover:focus', function () {
-                state.focusKey = $(this).attr('data-focus-id') || '';
+                state.focusKey = $(this).attr('data-focus-id') || ('screen-' + $(this).attr('data-screen'));
             });
-            root.find('[data-item], [data-page]').on('hover:focus', function () {
-                if ($(this).is('[data-item]')) {
-                    state.focusKey = $(this).attr('data-focus-id') || '';
-                    if (state.activeScreen === 'channels') schedulePreview(Number($(this).attr('data-item')));
-
-                    // Scroll the channel grid itself; never scroll the sidebar or page.
-                    var card = this;
-                    var grid = $(card).closest('.miptv__grid')[0];
-                    if (grid) {
-                        var cardRect = card.getBoundingClientRect();
-                        var gridRect = grid.getBoundingClientRect();
-                        if (cardRect.top < gridRect.top + 8) {
-                            grid.scrollTop -= gridRect.top + 8 - cardRect.top;
-                        } else if (cardRect.bottom > gridRect.bottom - 8) {
-                            grid.scrollTop += cardRect.bottom - gridRect.bottom + 8;
-                        }
-                    }
+            root.find('.selector').on('hover:focus', function () {
+                var focusId = $(this).attr('data-focus-id');
+                if (focusId) state.focusKey = focusId;
+                if ($(this).is('[data-item]') && state.activeScreen === 'channels') {
+                    schedulePreview(Number($(this).attr('data-item')));
                 }
+                scrollFocusedElement(this);
             });
             root.find('[data-fav]').on('click', function (event) {
                 if (event && event.stopPropagation) event.stopPropagation();
