@@ -99,6 +99,19 @@ test('catalogues load progressively with horizontal remote navigation', () => {
     assert.match(source, /root\.find\('\.selector'\)\.on\('hover:focus'/);
 });
 
+
+test('remote navigation stays within horizontal rails and moves vertically between sections', () => {
+    assert.match(source, /function navigationZone\(el\)/);
+    assert.match(source, /function moveWithinZone\(selector, direction, current\)/);
+    assert.match(source, /nav: '\\.miptv__nav \\.selector'/);
+    assert.match(source, /groups: '\\.miptv__groups \\.selector'/);
+    assert.match(source, /grid: '\\.miptv__grid \\.selector'/);
+    assert.match(source, /function handleBack\(\)/);
+    assert.match(source, /back: handleBack/);
+    assert.match(source, /state\.focusKey = screen === 'home' \? 'nav-home'/);
+    assert.doesNotMatch(source, /var bestScore = Infinity/);
+});
+
 test('channel preview loads HLS.js when native HLS playback is unavailable', () => {
     assert.match(source, /function loadHlsJs\(\)/);
     assert.match(source, /cdn\.jsdelivr\.net\/npm\/hls\.js/);

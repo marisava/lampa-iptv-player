@@ -763,7 +763,7 @@
 
         function scrollFocusedElement(el) {
             if (!el || !el.getBoundingClientRect) return;
-            var container = el.closest ? el.closest('.miptv__grid, .miptv__groups, .miptv__nav, .miptv__main') : null;
+            var container = el.closest ? el.closest('.miptv__grid, .miptv__groups, .miptv__nav, .miptv__toolbar, .miptv__main') : null;
             if (!container) return;
             var itemRect = el.getBoundingClientRect();
             var box = container.getBoundingClientRect();
@@ -773,34 +773,134 @@
 
         function focusElement(el) {
             if (!el) return;
+            var focusId = el.getAttribute && el.getAttribute('data-focus-id');
+            if (focusId) state.focusKey = focusId;
             try { Lampa.Controller.collectionFocus(el, root); }
             catch (e) { try { if (el.focus) el.focus(); } catch (e2) {} }
             scrollFocusedElement(el);
         }
 
+        function navigationZone(el) {
+            if (!el || !el.closest) return '';
+            if (el.closest('.miptv__nav')) return 'nav';
+            if (el.closest('.miptv__toolbar')) return 'toolbar';
+            if (el.closest('.miptv__groups')) return 'groups';
+            if (el.closest('.miptv__grid')) return 'grid';
+            return 'main';
+        }
+
+        function firstFocusable(selector) {
+            var found = root.find(selector);
+            return found && found.length ? found[0] : null;
+        }
+
+        function moveWithinZone(selector, direction, current) {
+            var list = root.find(selector);
+            var currentIndex = -1;
+            list.each(function (index) {
+                if (this === current) currentIndex = index;
+            });
+            if (currentIndex < 0) return false;
+            var nextIndex = currentIndex + (direction === 'left' ? -1 : 1);
+            if (nextIndex >= 0 && nextIndex < list.length) {
+                focusElement(list[nextIndex]);
+                return true;
+            }
+
+            // Load the next catalogue batch only when the remote reaches the
+            // last currently rendered card; keep focus on the first new card.
+            if (selector === '.miptv__grid .selector' && direction === 'right') {
+                var allItems = currentItems();
+                var visibleCount = Math.min(allItems.length, (state.page + 1) * gridPageSize());
+                if (!state.loading && visibleCount < allItems.length) {
+                    state.page++;
+                    state.focusKey = 'item-' + visibleCount;
+                    render();
+                    return true;
+                }
+            }
+            return false;
+        }
+
         function moveFocus(direction) {
             var current = root.find('.selector.focus')[0] || root.find('.selector:focus')[0];
-            if (!current) { focusElement(root.find('.selector')[0]); return; }
-            var rect = current.getBoundingClientRect();
-            var cx = rect.left + rect.width / 2;
-            var cy = rect.top + rect.height / 2;
-            var best = null;
-            var bestScore = Infinity;
-            root.find('.selector').each(function () {
-                if (this === current) return;
-                var r = this.getBoundingClientRect();
-                if (!r.width && !r.height) return;
-                var dx = r.left + r.width / 2 - cx;
-                var dy = r.top + r.height / 2 - cy;
-                var primary = 0, secondary = 0;
-                if (direction === 'left') { if (dx >= -2) return; primary = -dx; secondary = Math.abs(dy); }
-                else if (direction === 'right') { if (dx <= 2) return; primary = dx; secondary = Math.abs(dy); }
-                else if (direction === 'up') { if (dy >= -2) return; primary = -dy; secondary = Math.abs(dx); }
-                else { if (dy <= 2) return; primary = dy; secondary = Math.abs(dx); }
-                var score = primary + secondary * 2.5;
-                if (score < bestScore) { bestScore = score; best = this; }
-            });
-            if (best) focusElement(best);
+            if (!current) {
+                focusElement(firstFocusable('[data-focus-id="' + (state.focusKey || 'nav-home') + '"]') || firstFocusable('.selector'));
+                return;
+            }
+
+            var zone = navigationZone(current);
+            if (direction === 'left' || direction === 'right') {
+                var horizontalZones = {
+                    nav: '.miptv__nav .selector',
+                    toolbar: '.miptv__toolbar .selector',
+                    groups: '.miptv__groups .selector',
+                    grid: '.miptv__grid .selector',
+                    main: '.miptv__main .selector'
+                };
+                return moveWithinZone(horizontalZones[zone] || '.miptv__main .selector', direction, current);
+            }
+
+            var target = null;
+            var hasGroups = !!firstFocusable('.miptv__groups .selector');
+            if (direction === 'down') {
+                if (zone === 'nav') {
+                    target = firstFocusable(hasGroups ? '.miptv__groups .selector.active' : '.miptv__toolbar .selector');
+                    if (!target) target = firstFocusable(hasGroups ? '.miptv__groups .selector' : '.miptv__grid .selector');
+                    if (!target) target = firstFocusable('.miptv__main .selector');
+                } else if (zone === 'toolbar') {
+                    target = firstFocusable(hasGroups ? '.miptv__groups .selector.active' : '.miptv__grid .selector');
+                    if (!target) target = firstFocusable(hasGroups ? '.miptv__groups .selector' : '.miptv__main .selector');
+                } else if (zone === 'groups') {
+                    target = firstFocusable('.miptv__grid .selector');
+                }
+            } else if (direction === 'up') {
+                if (zone === 'grid') {
+                    target = firstFocusable('.miptv__groups .selector.active') ||
+                        firstFocusable('.miptv__toolbar .selector');
+                } else if (zone === 'groups') {
+                    target = firstFocusable('.miptv__toolbar .selector') ||
+                        firstFocusable('.miptv__nav .selector.active');
+                } else if (zone === 'toolbar') {
+                    target = firstFocusable('.miptv__nav .selector.active');
+                } else if (zone === 'main') {
+                    target = firstFocusable('.miptv__nav .selector.active');
+                }
+            }
+            if (target) focusElement(target);
+        }
+
+        function handleBack() {
+            if (state.activeScreen === 'guide' && state.guideChannelId) {
+                state.guideChannelId = '';
+                state.focusKey = 'screen-guide';
+                render();
+                return;
+            }
+
+            var current = root.find('.selector.focus')[0] || root.find('.selector:focus')[0];
+            var zone = navigationZone(current);
+
+            if (zone === 'toolbar' && state.search) {
+                state.search = '';
+                state.page = 0;
+                state.focusKey = 'search';
+                render();
+                return;
+            }
+
+            var target = null;
+            if (zone === 'grid') {
+                target = firstFocusable('.miptv__groups .selector.active') ||
+                    firstFocusable('.miptv__toolbar .selector');
+            } else if (zone === 'groups' || zone === 'toolbar') {
+                target = firstFocusable('.miptv__nav .selector.active');
+            }
+            if (target) {
+                focusElement(target);
+                return;
+            }
+            Lampa.Activity.backward();
         }
 
         /* --- html builders --- */
@@ -1004,8 +1104,13 @@
             if (state.activeScreen === screen) return;
             state.activeScreen = screen;
             state.page = 0;
+            state.category = 'Усі';
             state.guideChannelId = '';
-            state.focusKey = screen === 'home' ? 'nav-home' : 'item-0';
+            // Enter TV/movies/series on the category row; the next DOWN
+            // enters the horizontal card rail. Sections without categories
+            // start on their first card.
+            state.focusKey = screen === 'home' ? 'nav-home' :
+                (['channels', 'guide', 'movies', 'series'].indexOf(screen) >= 0 ? 'group-0' : 'item-0');
             stopPreview();
             render();
         }
@@ -1161,18 +1266,7 @@
                 right: function () { moveFocus('right'); },
                 up: function () { moveFocus('up'); },
                 down: function () { moveFocus('down'); },
-                back: function () {
-                    if (state.activeScreen === 'guide' && state.guideChannelId) {
-                        state.guideChannelId = '';
-                        state.focusKey = 'screen-guide';
-                        render();
-                    } else if (state.search) {
-                        state.search = '';
-                        state.page = 0;
-                        state.focusKey = 'search';
-                        render();
-                    } else Lampa.Activity.backward();
-                }
+                back: handleBack
             });
             Lampa.Controller.toggle(controllerName);
         }
