@@ -425,6 +425,17 @@
         '.miptv__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.8em;max-height:calc(100vh - 18em);overflow-y:auto;overflow-x:hidden;align-content:start;padding:.3em}.miptv__card{background:#111b2b;border:1px solid #22334c;border-radius:.8em;min-height:8.4em;padding:1em;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:.7em;overflow:hidden}',
         '.miptv__card:hover{background:#172a42}.miptv__logo{height:3.3em;display:flex;align-items:center;justify-content:center}.miptv__logo img{max-width:80%;max-height:3.2em;object-fit:contain}.miptv__name{font-weight:700;line-height:1.3}.miptv__meta{font-size:.78em;color:#8ea1bc;display:flex;justify-content:space-between;gap:.5em}.miptv__tags{display:flex;gap:.35em;flex-wrap:wrap}.miptv__tag{font-size:.68em;color:#bfefff;background:#15384c;border:1px solid #285b73;border-radius:1em;padding:.2em .5em}',
         '.miptv__empty{padding:2em;color:#98a8bf;background:#111b2b;border-radius:.8em}.miptv__loading{color:#49c9ec;padding:1em 0}',
+        '.miptv__preview{display:grid;grid-template-columns:minmax(12em,.9fr) minmax(0,1.1fr);gap:1.2em;background:#0e1929;border:1px solid #29415e;border-radius:1em;padding:1em;margin:1em 0 1.2em;min-height:11em}',
+        '.miptv__preview-media{position:relative;min-height:9em;background:#050a12;border-radius:.65em;overflow:hidden;display:flex;align-items:center;justify-content:center}',
+        '.miptv__preview-media video,.miptv__preview-media img{width:100%;height:100%;max-height:13em;object-fit:contain}',
+        '.miptv__preview-placeholder{color:#8ea1bc;text-align:center;padding:1em}',
+        '.miptv__preview-copy{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:.45em}',
+        '.miptv__preview-label{font-size:.72em;color:#43c8eb;letter-spacing:.12em;text-transform:uppercase;font-weight:bold}',
+        '.miptv__preview-title{font-size:1.25em;font-weight:bold;color:#fff}',
+        '.miptv__preview-program{color:#dce8f7;line-height:1.35}',
+        '.miptv__preview-meta{font-size:.82em;color:#8ea1bc}',
+        '.miptv__preview-progress{height:.3em;background:#26364b;border-radius:1em;overflow:hidden;margin-top:.25em}.miptv__preview-progress span{display:block;height:100%;background:#35c5e9}',
+        '.miptv__preview-hint{font-size:.78em;color:#8ea1bc;margin-top:.2em}',
         '.miptv__program{background:#111b2b;border:1px solid #263a55;border-radius:.7em;padding:1em;margin:.55em 0}.miptv__program.current{border-color:#35c5e9;background:#123047}.miptv__program-title{font-weight:700;margin-bottom:.45em}.miptv__program-time{font-size:.85em;color:#8ea1bc}.miptv__guide-back{margin:0 0 1em;background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}',
         '.miptv__fav{float:right;color:#f4c95d;font-size:1.2em;cursor:pointer}.miptv__recent{white-space:nowrap;max-width:18em;overflow:hidden;text-overflow:ellipsis;background:#111b2c;color:#e7eef9;border:1px solid #27364d;border-radius:.7em;padding:.8em 1em}.miptv__pages{display:flex;align-items:center;justify-content:center;gap:1.2em;padding:1.5em}.miptv__pages button{background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}.miptv__pages button:disabled{opacity:.35}',
         '@media(max-width:760px){.miptv{padding:1em}.miptv__layout{grid-template-columns:1fr}.miptv__nav{flex-direction:row;overflow:auto}.miptv__nav button{white-space:nowrap}.miptv__hero h2{font-size:1.4em}}'
@@ -434,6 +445,62 @@
         var root = $('<div class="miptv"></div>');
         var self = this;
         var controllerName = 'marisava_iptv_content';
+        var previewTimer = null;
+        var previewCurrentUrl = '';
+
+        function previewProgram(item) {
+            var guide = epgEnabled() && item && item.id ? (state.epg[item.id] || []) : [];
+            var now = Date.now();
+            var current = guide.find(function (program) { return program.start <= now && program.stop > now; });
+            var next = current ? guide.find(function (program) { return program.start >= current.stop; }) : guide.find(function (program) { return program.start > now; });
+            var percent = current && current.stop > current.start ? Math.max(0, Math.min(100, (now - current.start) / (current.stop - current.start) * 100)) : 0;
+            return { current: current, next: next, percent: percent };
+        }
+
+        function updatePreview(item, allowVideo) {
+            var panel = root.find('.miptv__preview');
+            if (!panel.length || !item) return;
+            var info = previewProgram(item);
+            var logo = panel.find('.miptv__preview-logo');
+            if (item.logo) logo.attr('src', item.logo).show(); else logo.hide();
+            panel.find('.miptv__preview-title').text(item.title || 'Телеканал');
+            panel.find('.miptv__preview-program').text(info.current ? 'ЗАРАЗ · ' + info.current.title : 'Поточна передача недоступна');
+            panel.find('.miptv__preview-next').text(info.next ? 'Далі · ' + info.next.title : 'Наступна передача невідома');
+            panel.find('.miptv__preview-meta').text(item.group || 'Телеканал');
+            panel.find('.miptv__preview-progress span').css('width', info.percent + '%');
+            var video = panel.find('video')[0];
+            if (!video) return;
+            var canNativeHls = video.canPlayType && (video.canPlayType('application/vnd.apple.mpegurl') || video.canPlayType('application/x-mpegURL'));
+            if (!allowVideo || !canNativeHls || !item.url || !/^https?:\/\//i.test(item.url)) {
+                if (video.getAttribute('src')) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (ignore) {} previewCurrentUrl = ''; }
+                panel.find('.miptv__preview-placeholder').text(canNativeHls ? 'Виберіть канал для перегляду' : 'Відеопопередній перегляд залежить від підтримки HLS пристроєм').show();
+                video.hide(); return;
+            }
+            panel.find('.miptv__preview-placeholder').hide(); video.show();
+            if (previewCurrentUrl !== item.url) {
+                try {
+                    video.pause(); video.src = item.url; previewCurrentUrl = item.url;
+                    var playResult = video.play();
+                    if (playResult && typeof playResult.catch === 'function') playResult.catch(function () {
+                        panel.find('.miptv__preview-placeholder').text('Пристрій не дозволив запустити мініперегляд').show();
+                    });
+                } catch (error) { panel.find('.miptv__preview-placeholder').text('Мініперегляд недоступний для цього потоку').show(); }
+            }
+        }
+
+        function schedulePreview(index) {
+            if (state.activeScreen !== 'channels') return;
+            if (previewTimer) clearTimeout(previewTimer);
+            previewTimer = setTimeout(function () { var item = currentItems()[index]; if (item) updatePreview(item, true); }, 450);
+        }
+
+        function stopPreview() {
+            if (previewTimer) clearTimeout(previewTimer);
+            previewTimer = null;
+            var video = root.find('.miptv__preview video')[0];
+            if (video) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (ignore) {} }
+            previewCurrentUrl = '';
+        }
 
         function render() {
             var nav = [
@@ -547,6 +614,17 @@
                 if (state.loading) html += '<div class="miptv__loading">Завантаження каталогів…</div>';
                 if (state.error) html += '<div class="miptv__empty">' + escapeHtml(state.error) + '</div>';
                 if (!items.length && !state.loading && !state.error) html += '<div class="miptv__empty">Нічого не знайдено.</div>';
+                if (state.activeScreen === 'channels') {
+                    var previewItem = items[0] || allItems[0];
+                    var previewInfo = previewProgram(previewItem);
+                    var previewLogo = previewItem && previewItem.logo ? '<img class="miptv__preview-logo" src="' + escapeHtml(previewItem.logo) + '" alt="">' : '<img class="miptv__preview-logo" style="display:none" alt="">';
+                    html += '<section class="miptv__preview"><div class="miptv__preview-media"><video muted autoplay playsinline preload="none" style="display:none"></video>' + previewLogo + '<div class="miptv__preview-placeholder">Наведіть фокус на канал для мініперегляду</div></div>' +
+                        '<div class="miptv__preview-copy"><div class="miptv__preview-label">Попередній перегляд</div><div class="miptv__preview-title">' + escapeHtml(previewItem ? previewItem.title : 'Оберіть канал') + '</div>' +
+                        '<div class="miptv__preview-program">' + escapeHtml(previewInfo.current ? 'ЗАРАЗ · ' + previewInfo.current.title : 'Поточна передача недоступна') + '</div>' +
+                        '<div class="miptv__preview-next">' + escapeHtml(previewInfo.next ? 'Далі · ' + previewInfo.next.title : 'Наступна передача невідома') + '</div>' +
+                        '<div class="miptv__preview-meta">' + escapeHtml(previewItem ? previewItem.group : 'Телеканал') + '</div>' +
+                        '<div class="miptv__preview-progress"><span style="width:' + previewInfo.percent + '%"></span></div><div class="miptv__preview-hint">OK — відкрити канал · Утримуйте OK — додати в обране</div></div></section>';
+                }
                 html += '<div class="miptv__grid">';
                 items.forEach(function (item, index) {
                     var absoluteIndex = state.page * pageSize + index;
@@ -599,6 +677,7 @@
 
         function bind() {
             root.find('[data-screen]').on('hover:enter', function () {
+                stopPreview();
                 state.activeScreen = $(this).attr('data-screen');
                 state.guideChannelId = '';
                 state.category = 'Усі'; state.search = ''; state.page = 0;
@@ -681,6 +760,7 @@
             root.find('[data-item], [data-page]').on('hover:focus', function () {
                 if ($(this).is('[data-item]')) {
                     state.focusKey = $(this).attr('data-focus-id') || '';
+                    if (state.activeScreen === 'channels') schedulePreview(Number($(this).attr('data-item')));
 
                     // Scroll the channel grid itself; never scroll the sidebar or page.
                     var card = this;
@@ -779,7 +859,7 @@
         };
         this.stop = function () {};
         this.render = function () { return root; };
-        this.destroy = function () { state.refreshView = null; root.remove(); };
+        this.destroy = function () { stopPreview(); state.refreshView = null; root.remove(); };
         this.empty = function () {};
     }
 
