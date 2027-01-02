@@ -484,17 +484,31 @@
                     video.pause();
                     if (previewHls) { previewHls.destroy(); previewHls = null; }
                     video.removeAttribute('src');
-                    if (canNativeHls) video.src = item.url;
-                    else {
+                    previewCurrentUrl = item.url;
+                    if (canNativeHls) {
+                        video.src = item.url;
+                        var nativePlay = video.play();
+                        if (nativePlay && typeof nativePlay.catch === 'function') nativePlay.catch(function () {
+                            panel.find('.miptv__preview-placeholder').text('Пристрій не дозволив запустити мініперегляд').show();
+                        });
+                    } else {
                         previewHls = new window.Hls({ maxBufferLength: 8, maxMaxBufferLength: 12, enableWorker: false });
+                        var activeHls = previewHls;
+                        previewHls.on(window.Hls.Events.MANIFEST_PARSED, function () {
+                            if (previewHls !== activeHls) return;
+                            var hlsPlay = video.play();
+                            if (hlsPlay && typeof hlsPlay.catch === 'function') hlsPlay.catch(function () {
+                                panel.find('.miptv__preview-placeholder').text('Пристрій не дозволив запустити мініперегляд').show();
+                            });
+                        });
+                        previewHls.on(window.Hls.Events.ERROR, function (event, data) {
+                            if (previewHls === activeHls && data && data.fatal) {
+                                panel.find('.miptv__preview-placeholder').text('Не вдалося відтворити попередній перегляд цього потоку').show();
+                            }
+                        });
                         previewHls.loadSource(item.url);
                         previewHls.attachMedia(video);
                     }
-                    previewCurrentUrl = item.url;
-                    var playResult = video.play();
-                    if (playResult && typeof playResult.catch === 'function') playResult.catch(function () {
-                        panel.find('.miptv__preview-placeholder').text('Пристрій не дозволив запустити мініперегляд').show();
-                    });
                 } catch (error) { panel.find('.miptv__preview-placeholder').text('Мініперегляд недоступний для цього потоку').show(); }
             }
         }
