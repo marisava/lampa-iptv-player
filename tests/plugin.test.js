@@ -103,9 +103,9 @@ test('catalogues load progressively with horizontal remote navigation', () => {
 test('remote navigation stays within horizontal rails and moves vertically between sections', () => {
     assert.match(source, /function navigationZone\(el\)/);
     assert.match(source, /function moveWithinZone\(selector, direction, current\)/);
-    assert.match(source, /nav: '\\.miptv__nav \\.selector'/);
-    assert.match(source, /groups: '\\.miptv__groups \\.selector'/);
-    assert.match(source, /grid: '\\.miptv__grid \\.selector'/);
+    assert.ok(source.includes("nav: '.miptv__nav .selector'"));
+    assert.ok(source.includes("groups: '.miptv__groups .selector'"));
+    assert.ok(source.includes("grid: '.miptv__grid .selector'"));
     assert.match(source, /function handleBack\(\)/);
     assert.match(source, /back: handleBack/);
     assert.match(source, /state\.focusKey = screen === 'home' \? 'nav-home'/);
