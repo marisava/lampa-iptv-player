@@ -212,3 +212,33 @@ test('all top-level sections and EPG cards scroll horizontally', () => {
     assert.match(source, /\.miptv__programs\{display:flex;flex-direction:row/);
     assert.match(source, /\.miptv__stats\{display:flex;gap:\.8em;flex-wrap:nowrap/);
 });
+
+test('in-player settings screen exposes custom playlists, XMLTV and playback controls', () => {
+    assert.match(source, /\['settings', 'Налаштування'\]/);
+    assert.match(source, /function renderSettings\(\)/);
+    assert.match(source, /data-setting-add-playlist/);
+    assert.match(source, /data-setting-save-epg/);
+    assert.match(source, /data-setting-toggle="preview"/);
+    assert.match(source, /data-setting-toggle="epg"/);
+    assert.match(source, /data-setting-toggle="page-size"/);
+});
+
+test('custom M3U playlists are persisted and loaded into their selected catalogue', () => {
+    assert.match(source, /customPlaylists: readStore\('custom_playlists', \[\]\)/);
+    assert.match(source, /parseM3U\(value\)\.forEach\(function \(item\)/);
+    assert.match(source, /customEntries\[playlist\.type\]\.push\(item\)/);
+    assert.match(source, /saveStore\('custom_playlists', state\.customPlaylists\)/);
+});
+
+test('custom XMLTV source is loaded and merged with built-in EPG sources', () => {
+    assert.match(source, /customEpgUrl: readStore\('custom_epg_url', ''\)/);
+    assert.match(source, /state\.customEpgUrl \? requestText\(state\.customEpgUrl\)\.then\(parseXmltv\)/);
+    assert.match(source, /var customGuide = guides\[2\]/);
+    assert.match(source, /saveStore\('custom_epg_url', url\)/);
+});
+
+test('home screen uses the premium Marisava hero treatment', () => {
+    assert.match(source, /miptv__hero-premium/);
+    assert.match(source, /PREMIUM IPTV EXPERIENCE/);
+    assert.match(source, /miptv__settings-card/);
+});
