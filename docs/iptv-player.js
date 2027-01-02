@@ -518,15 +518,15 @@
         '.miptv{position:relative;top:0;color:#f4f7ff;background:#080d19;width:100%;height:100vh;min-height:100vh;padding:1em 1.5em;overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box;font-family:Arial,sans-serif}',
         '.miptv *{box-sizing:border-box}.miptv__top{display:flex;align-items:center;justify-content:space-between;margin-bottom:.8em;flex:0 0 auto}',
         '.miptv__brand{font-size:1.45em;font-weight:800;letter-spacing:.08em}.miptv__brand span{color:#36c7ed}',
-        '.miptv__status{color:#8290a8;font-size:.85em;text-align:right}.miptv__layout{display:grid;grid-template-columns:11em minmax(0,1fr);gap:1.2em;flex:1 1 auto;min-height:0;height:100%;overflow:hidden}',
-        '.miptv__nav{display:flex;flex-direction:column;gap:.55em;min-height:0;overflow-y:auto}.miptv__nav button{background:#111b2c;border:1px solid transparent;border-radius:.7em;color:#b9c5d8;padding:.9em;text-align:left;font-size:1em;flex:0 0 auto}',
+        '.miptv__status{color:#8290a8;font-size:.85em;text-align:right}.miptv__layout{display:flex;flex-direction:column;gap:.65em;flex:1 1 auto;min-height:0;height:100%;overflow:hidden}',
+        '.miptv__nav{display:flex;flex-direction:row;gap:.55em;min-height:0;flex:0 0 auto;overflow-x:auto;overflow-y:hidden;white-space:nowrap;padding:.2em .15em .45em}.miptv__nav button{background:#111b2c;border:1px solid transparent;border-radius:.7em;color:#b9c5d8;padding:.9em;text-align:left;font-size:1em;flex:0 0 auto;white-space:nowrap;text-align:center}',
         '.miptv__nav button.active{background:#12354b;color:#fff;border-color:#29bde6}.miptv button.selector:focus,.miptv button:focus,.miptv input:focus,.miptv .selector.focus{outline:3px solid #43d2f5;outline-offset:3px;border-color:#43d2f5;box-shadow:0 0 0 2px rgba(67,210,245,.22);position:relative;z-index:2}',
-        '.miptv__main{min-width:0;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 .3em .8em 0;scrollbar-width:thin}.miptv__hero{background:linear-gradient(110deg,#102c45,#101b31 62%,#17213a);border:1px solid #243b59;border-radius:1.1em;padding:1.8em 2em;margin-bottom:1.5em}',
+        '.miptv__main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;overflow:hidden;overscroll-behavior:contain;padding:0 .3em .35em 0}.miptv__hero{background:linear-gradient(110deg,#102c45,#101b31 62%,#17213a);border:1px solid #243b59;border-radius:1.1em;padding:1.8em 2em;margin-bottom:1.5em}',
         '.miptv__eyebrow{color:#45c8ed;text-transform:uppercase;letter-spacing:.15em;font-size:.75em;font-weight:bold}.miptv__hero h2{font-size:2em;margin:.45em 0}.miptv__hero p{color:#aab8cc;margin:0}',
         '.miptv__toolbar{display:flex;gap:.8em;align-items:center;flex-wrap:wrap;margin:1em 0 1.2em}.miptv__toolbar input{background:#111b2c;border:1px solid #2a3b55;border-radius:.6em;color:#fff;padding:.8em 1em;min-width:16em;font-size:1em}.miptv__search-label{color:#45c8ed;font-weight:bold;white-space:nowrap}',
         '.miptv__toolbar button{background:#17243a;color:#dce8f7;border:1px solid #2b405e;border-radius:.6em;padding:.75em 1em}',
         '.miptv__groups{display:flex;gap:.5em;overflow-x:auto;overflow-y:hidden;padding:.3em 0 1em;flex:0 0 auto}.miptv__groups button{white-space:nowrap;background:#111b2c;color:#aebbd0;border:1px solid #27364d;border-radius:2em;padding:.55em .9em;flex:0 0 auto}.miptv__groups button.active{background:#16415a;color:#fff;border-color:#35c5e9}',
-        '.miptv__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.8em;max-height:none;overflow:visible;align-content:start;padding:.3em}.miptv__card{background:#111b2b;border:1px solid #22334c;border-radius:.8em;min-height:8.4em;padding:1em;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:.7em;overflow:hidden;position:relative}',
+        '.miptv__grid{display:flex;flex-direction:row;flex:1 1 auto;min-width:0;min-height:0;width:100%;gap:.8em;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;overscroll-behavior-y:none;align-items:stretch;padding:.45em .35em .8em;scrollbar-width:thin}.miptv__grid>.miptv__card{flex:0 0 11em;width:11em;min-width:11em;max-width:11em}.miptv__card{background:#111b2b;border:1px solid #22334c;border-radius:.8em;min-height:8.4em;padding:1em;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:.7em;overflow:hidden;position:relative}',
         '.miptv__card:hover{background:#172a42}.miptv__logo{height:3.3em;display:flex;align-items:center;justify-content:center}.miptv__logo img{max-width:80%;max-height:3.2em;object-fit:contain}.miptv__name{font-weight:700;line-height:1.3}.miptv__meta{font-size:.78em;color:#8ea1bc;display:flex;justify-content:space-between;gap:.5em}.miptv__tags{display:flex;gap:.35em;flex-wrap:wrap}.miptv__tag{font-size:.68em;color:#bfefff;background:#15384c;border:1px solid #285b73;border-radius:1em;padding:.2em .5em}',
         '.miptv__empty{padding:1.3em;color:#98a8bf;background:#111b2b;border-radius:.8em;flex:0 0 auto}.miptv__loading{color:#49c9ec;padding:.7em 0;flex:0 0 auto}.miptv__error{padding:1em;color:#ffb4b4;background:#2a1420;border:1px solid #5c2b38;border-radius:.8em;margin:.6em 0;flex:0 0 auto}',
         '.miptv__preview{display:grid;grid-template-columns:minmax(12em,.9fr) minmax(0,1.1fr);gap:1.2em;background:#0e1929;border:1px solid #29415e;border-radius:1em;padding:1em;margin:1em 0 1.2em;min-height:11em}',
@@ -549,7 +549,7 @@
         '.miptv__stat{background:#111b2c;border:1px solid #27364d;border-radius:.7em;padding:.8em 1.2em;color:#b9c5d8;font-size:.92em;min-width:8em}',
         '.miptv__stat b{color:#45c8ed;display:block;font-size:1.4em;margin-bottom:.15em}',
         '.miptv__guide-title{font-size:1.2em;font-weight:bold;color:#fff;margin:.2em 0 .8em}',
-        '.miptv__nav::-webkit-scrollbar,.miptv__main::-webkit-scrollbar,.miptv__groups::-webkit-scrollbar{width:6px;height:6px}',
+        '.miptv__nav::-webkit-scrollbar,.miptv__main::-webkit-scrollbar,.miptv__groups::-webkit-scrollbar,.miptv__grid::-webkit-scrollbar{width:0;height:6px}',
         '.miptv__nav::-webkit-scrollbar-thumb,.miptv__main::-webkit-scrollbar-thumb,.miptv__groups::-webkit-scrollbar-thumb{background:#2b405e;border-radius:3px}',
         'body.marisava-iptv-fullscreen .head,body.marisava-iptv-fullscreen .wrap__left,body.marisava-iptv-fullscreen .navigation-bar{display:none!important}',
         'body.marisava-iptv-fullscreen .wrap{height:100vh!important;min-height:100vh!important}',
@@ -557,7 +557,7 @@
         'body.marisava-iptv-fullscreen .activitys,body.marisava-iptv-fullscreen .activitys__slides,body.marisava-iptv-fullscreen .activity,body.marisava-iptv-fullscreen .activity__body{width:100%!important;height:100%!important;min-height:100%!important}',
         '.miptv--channels{padding:.65em 1.2em}',
         '.miptv--channels .miptv__top{display:none}',
-        '.miptv--channels .miptv__layout{grid-template-columns:10.5em minmax(0,1fr);gap:1em;height:100%;min-height:0}',
+        '.miptv--channels .miptv__layout{display:flex;flex-direction:column;gap:.5em;height:100%;min-height:0}',
         '.miptv--channels .miptv__main{display:flex;flex-direction:column;overflow:hidden;min-height:0;height:100%;padding-right:0}',
         '.miptv--channels .miptv__toolbar{flex:0 0 auto;flex-wrap:nowrap;gap:.65em;margin:0 0 .65em;min-height:3.1em}',
         '.miptv--channels .miptv__toolbar input{flex:1 1 auto;min-width:0;max-width:none;height:3.1em;font-size:1.08em}',
@@ -566,9 +566,9 @@
         '.miptv--channels .miptv__preview-media video,.miptv--channels .miptv__preview-media img{width:100%;height:100%;max-height:none;object-fit:contain}',
         '.miptv--channels .miptv__preview-copy{gap:.38em}',
         '.miptv--channels .miptv__groups{flex:0 0 auto;margin:0;padding:.2em 0 .55em;max-height:4.4em}',
-        '.miptv--channels .miptv__grid{flex:1 1 auto;min-height:4em;height:auto;max-height:none;overflow-y:auto;overflow-x:hidden}',
+        '.miptv--channels .miptv__grid{display:flex;flex-direction:row;flex:1 1 auto;min-height:4em;height:auto;max-height:none;overflow-x:auto;overflow-y:hidden}',
         '.miptv--channels .miptv__pages{flex:0 0 auto;padding:.35em 0}',
-        '@media(max-width:760px){.miptv{padding:.6em}.miptv__layout{grid-template-columns:1fr}.miptv__nav{flex-direction:row;overflow:auto}.miptv__nav button{white-space:nowrap}.miptv__hero h2{font-size:1.4em}.miptv--channels .miptv__layout{grid-template-columns:1fr}.miptv--channels .miptv__preview{grid-template-columns:1fr;min-height:13em;height:13em;flex-basis:13em}.miptv--channels .miptv__preview-copy{display:none}}'
+        '@media(max-width:760px){.miptv{padding:.6em}.miptv__layout{display:flex;flex-direction:column}.miptv__nav{flex-direction:row;overflow-x:auto;overflow-y:hidden}.miptv__nav button{white-space:nowrap}.miptv__hero h2{font-size:1.4em}.miptv--channels .miptv__layout{display:flex;flex-direction:column}.miptv--channels .miptv__preview{grid-template-columns:1fr;min-height:13em;height:13em;flex-basis:13em}.miptv--channels .miptv__preview-copy{display:none}}'
     ].join('');
 
     /* ---------- screen ---------- */
@@ -580,6 +580,7 @@
         var previewTimer = null;
         var previewCurrentUrl = '';
         var previewHls = null;
+        var previewHlsLoadPromise = null;
         var minuteTimer = null;
 
         /* --- preview helpers --- */
@@ -593,9 +594,45 @@
             return { current: current, next: next, percent: percent };
         }
 
+        function loadHlsJs() {
+            if (window.Hls && window.Hls.isSupported && window.Hls.isSupported()) return Promise.resolve(window.Hls);
+            if (previewHlsLoadPromise) return previewHlsLoadPromise;
+            previewHlsLoadPromise = new Promise(function (resolve, reject) {
+                var sources = [
+                    'https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js',
+                    'https://unpkg.com/hls.js@1.5.20/dist/hls.min.js'
+                ];
+                var index = 0;
+                function nextSource() {
+                    if (window.Hls && window.Hls.isSupported && window.Hls.isSupported()) { resolve(window.Hls); return; }
+                    if (index >= sources.length) {
+                        previewHlsLoadPromise = null;
+                        reject(new Error('HLS.js не завантажився або MSE не підтримується'));
+                        return;
+                    }
+                    var script = document.createElement('script');
+                    script.src = sources[index++];
+                    script.async = true;
+                    script.crossOrigin = 'anonymous';
+                    script.onload = function () {
+                        if (window.Hls && window.Hls.isSupported && window.Hls.isSupported()) resolve(window.Hls);
+                        else nextSource();
+                    };
+                    script.onerror = nextSource;
+                    (document.head || document.getElementsByTagName('head')[0] || document.documentElement).appendChild(script);
+                }
+                nextSource();
+            });
+            return previewHlsLoadPromise;
+        }
+
         function stopPreviewVideo() {
             var video = root.find('.miptv__preview video')[0];
-            if (video) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (ignore) {} }
+            if (video) {
+                video.onerror = null;
+                video.onplaying = null;
+                try { video.pause(); video.removeAttribute('src'); video.load(); } catch (ignore) {}
+            }
             if (previewHls) { try { previewHls.destroy(); } catch (ignoreHls) {} previewHls = null; }
             previewCurrentUrl = '';
         }
@@ -619,46 +656,90 @@
             if (!video) return;
             var placeholder = panel.find('.miptv__preview-placeholder');
             var isHls = /\.m3u8($|\?)/i.test(item.url || '');
-            var canNative = !isHls || !!(video.canPlayType && (video.canPlayType('application/vnd.apple.mpegurl') || video.canPlayType('application/x-mpegURL')));
-            var canHlsJs = isHls && !!(window.Hls && window.Hls.isSupported && window.Hls.isSupported());
-            var canPlay = canNative || canHlsJs;
-            if (!allowVideo || !canPlay || !item.url || !/^https?:\/\//i.test(item.url)) {
+            if (!allowVideo || !item.url || !/^https?:\/\//i.test(item.url)) {
                 stopPreviewVideo();
-                placeholder.text(canPlay ? 'Виберіть канал для перегляду' : 'Відеопопередній перегляд залежить від підтримки HLS пристроєм').show();
+                placeholder.text('Відеопопередній перегляд вимкнений або потік недоступний').show();
                 logo.show(); video.hide();
                 return;
             }
-            placeholder.hide(); video.show(); logo.hide();
-            if (previewCurrentUrl !== item.url) {
-                stopPreviewVideo();
-                previewCurrentUrl = item.url;
+            if (previewCurrentUrl === item.url) return;
+            stopPreviewVideo();
+            previewCurrentUrl = item.url;
+            video.muted = true;
+            video.autoplay = true;
+            video.playsInline = true;
+            video.setAttribute('muted', 'muted');
+            video.setAttribute('autoplay', 'autoplay');
+            video.setAttribute('playsinline', 'playsinline');
+            video.setAttribute('webkit-playsinline', 'webkit-playsinline');
+            video.preload = 'auto';
+            placeholder.text('Підключення до трансляції…').show();
+            video.style.display = 'block';
+            logo.hide();
+
+            function showError(message) {
+                if (previewCurrentUrl === item.url) placeholder.text(message).show();
+            }
+            function startWithHlsJs() {
+                loadHlsJs().then(function (Hls) {
+                    if (previewCurrentUrl !== item.url) return;
+                    if (!Hls.isSupported()) throw new Error('Цей пристрій не підтримує HLS/MSE');
+                    previewHls = new Hls({
+                        maxBufferLength: 8,
+                        maxMaxBufferLength: 12,
+                        enableWorker: false,
+                        lowLatencyMode: false
+                    });
+                    var activeHls = previewHls;
+                    activeHls.on(Hls.Events.MANIFEST_PARSED, function () {
+                        if (previewHls !== activeHls || previewCurrentUrl !== item.url) return;
+                        var playResult = video.play();
+                        if (playResult && typeof playResult.catch === 'function') {
+                            playResult.catch(function () { showError('Натисніть OK на каналі, щоб відкрити повний перегляд'); });
+                        }
+                    });
+                    activeHls.on(Hls.Events.ERROR, function (event, data) {
+                        if (previewHls !== activeHls || previewCurrentUrl !== item.url || !data || !data.fatal) return;
+                        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                            try { activeHls.recoverMediaError(); return; } catch (ignoreRecovery) {}
+                        }
+                        showError('Потік не дозволив відтворити відео в мініперегляді');
+                    });
+                    activeHls.loadSource(item.url);
+                    activeHls.attachMedia(video);
+                }).catch(function () {
+                    showError('Не вдалося завантажити HLS-декодер. Перевірте інтернет або підтримку відео пристроєм');
+                    logo.show();
+                });
+            }
+
+            video.onplaying = function () {
+                if (previewCurrentUrl === item.url) placeholder.hide();
+            };
+            video.onerror = function () {
+                if (previewCurrentUrl !== item.url) return;
+                if (isHls && !previewHls) startWithHlsJs();
+                else showError('Помилка відтворення потоку. Спробуйте відкрити канал повністю');
+            };
+
+            var canNative = !!(video.canPlayType && (
+                video.canPlayType('application/vnd.apple.mpegurl') ||
+                video.canPlayType('application/x-mpegURL')
+            ));
+            if (isHls && !canNative) startWithHlsJs();
+            else {
                 try {
-                    if (canNative) {
-                        video.src = item.url;
-                        var nativePlay = video.play();
-                        if (nativePlay && typeof nativePlay.catch === 'function') nativePlay.catch(function () {
-                            placeholder.text('Пристрій не дозволив запустити мініперегляд').show();
+                    video.src = item.url;
+                    var playResult = video.play();
+                    if (playResult && typeof playResult.catch === 'function') {
+                        playResult.catch(function () {
+                            if (isHls) startWithHlsJs();
+                            else showError('Пристрій не дозволив запустити мініперегляд');
                         });
-                    } else {
-                        previewHls = new window.Hls({ maxBufferLength: 8, maxMaxBufferLength: 12, enableWorker: false });
-                        var activeHls = previewHls;
-                        previewHls.on(window.Hls.Events.MANIFEST_PARSED, function () {
-                            if (previewHls !== activeHls) return;
-                            var hlsPlay = video.play();
-                            if (hlsPlay && typeof hlsPlay.catch === 'function') hlsPlay.catch(function () {
-                                placeholder.text('Пристрій не дозволив запустити мініперегляд').show();
-                            });
-                        });
-                        previewHls.on(window.Hls.Events.ERROR, function (event, data) {
-                            if (previewHls === activeHls && data && data.fatal) {
-                                placeholder.text('Не вдалося відтворити попередній перегляд цього потоку').show();
-                            }
-                        });
-                        previewHls.loadSource(item.url);
-                        previewHls.attachMedia(video);
                     }
                 } catch (error) {
-                    placeholder.text('Мініперегляд недоступний для цього потоку').show();
+                    if (isHls) startWithHlsJs();
+                    else showError('Мініперегляд недоступний для цього потоку');
                 }
             }
         }
@@ -682,12 +763,10 @@
 
         function scrollFocusedElement(el) {
             if (!el || !el.getBoundingClientRect) return;
-            var container = el.closest ? el.closest('.miptv__main, .miptv__groups, .miptv__nav') : null;
+            var container = el.closest ? el.closest('.miptv__grid, .miptv__groups, .miptv__nav, .miptv__main') : null;
             if (!container) return;
             var itemRect = el.getBoundingClientRect();
             var box = container.getBoundingClientRect();
-            if (itemRect.top < box.top) container.scrollTop -= (box.top - itemRect.top) + 12;
-            else if (itemRect.bottom > box.bottom) container.scrollTop += (itemRect.bottom - box.bottom) + 12;
             if (itemRect.left < box.left) container.scrollLeft -= (box.left - itemRect.left) + 12;
             else if (itemRect.right > box.right) container.scrollLeft += (itemRect.right - box.right) + 12;
         }
@@ -825,8 +904,8 @@
             var pageCount = Math.max(1, Math.ceil(allItems.length / pageSize));
             state.page = Math.max(0, Math.min(state.page, pageCount - 1));
             var items = allItems.slice(0, (state.page + 1) * pageSize);
-            var previousMain = root.find('.miptv__main')[0];
-            var previousScrollTop = previousMain ? previousMain.scrollTop : 0;
+            var previousGrid = root.find('.miptv__grid')[0];
+            var previousScrollLeft = previousGrid ? previousGrid.scrollLeft : 0;
 
             var groups = uniqueGroups(state.activeScreen === 'movies' ? state.movies :
                 state.activeScreen === 'series' ? state.series : state.channels);
@@ -877,12 +956,6 @@
                     } else if (!state.loading) {
                         html += '<div class="miptv__empty">Нічого не знайдено. Спробуйте змінити категорію або запит.</div>';
                     }
-                    if (pageCount > 1 || (state.page + 1) * pageSize < allItems.length) {
-                        html += '<div class="miptv__pages">' +
-                            '<button class="selector" data-page="prev" data-focus-id="page-prev"' + (state.page <= 0 ? ' disabled' : '') + '>← Попередня</button>' +
-                            '<span>' + (state.page + 1) + ' / ' + pageCount + ' · ' + allItems.length + '</span>' +
-                            '<button class="selector" data-page="more" data-focus-id="page-more"' + ((state.page + 1) * pageSize >= allItems.length ? ' disabled' : '') + '>Ще →</button></div>';
-                    }
                 }
             }
 
@@ -890,10 +963,11 @@
             root.html(html);
             bindEvents();
 
-            var main = root.find('.miptv__main')[0];
-            if (main && previousScrollTop) {
-                try { main.scrollTop = previousScrollTop; } catch (e) {}
+            var grid = root.find('.miptv__grid')[0];
+            if (grid && previousScrollLeft) {
+                try { grid.scrollLeft = previousScrollLeft; } catch (e) {}
             }
+            if (state.activeScreen === 'channels' && items.length) schedulePreview(0);
             if (state.focusKey) {
                 try {
                     if (Lampa.Controller && Lampa.Controller.enabled && Lampa.Controller.enabled() === controllerName) {
@@ -961,6 +1035,14 @@
                 state.page = 0;
                 state.focusKey = 'item-0';
                 render();
+            });
+
+            root.find('.miptv__grid').on('scroll', function () {
+                if (state.loading || (state.page + 1) * gridPageSize() >= currentItems().length) return;
+                if (this.scrollLeft + this.clientWidth >= this.scrollWidth - 420) {
+                    state.page++;
+                    render();
+                }
             });
 
             root.find('[data-page]').on('hover:focus', function () { state.focusKey = $(this).attr('data-focus-id'); });
