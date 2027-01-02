@@ -563,11 +563,13 @@
             ];
             var isHome = state.activeScreen === 'home';
             var allItems = currentItems();
-            // Render the full catalogue in one scrollable collection; avoid hidden pages and page buttons.
-            var pageSize = Math.max(1, allItems.length);
-            var pageCount = 1;
+            // Keep startup light on Smart TVs: render a small batch and add more as the user scrolls.
+            var pageSize = 48;
+            var pageCount = Math.max(1, Math.ceil(allItems.length / pageSize));
             state.page = Math.max(0, Math.min(state.page, pageCount - 1));
-            var items = allItems.slice(state.page * pageSize, (state.page + 1) * pageSize);
+            var items = allItems.slice(0, (state.page + 1) * pageSize);
+            var previousMain = root.find('.miptv__main')[0];
+            var previousScrollTop = previousMain ? previousMain.scrollTop : 0;
             var groups = uniqueGroups(state.activeScreen === 'movies' ? state.movies :
                 state.activeScreen === 'series' ? state.series : state.channels);
             if (['channels', 'guide'].indexOf(state.activeScreen) >= 0 && groups.indexOf('Premium ресурс') < 0) {
@@ -725,6 +727,8 @@
             html += '</main></div>';
             stopPreview();
             root.html(html);
+            var restoredMain = root.find('.miptv__main')[0];
+            if (restoredMain && previousScrollTop) restoredMain.scrollTop = previousScrollTop;
             bind();
             if (Lampa.Controller && Lampa.Controller.collectionSet) {
                 Lampa.Controller.collectionSet(root);
@@ -789,6 +793,13 @@
                 if (screen !== state.activeScreen) switchScreen(screen, focusId);
             }).on('hover:enter', function () {
                 switchScreen($(this).attr('data-screen'), $(this).attr('data-focus-id'));
+            });
+            root.find('.miptv__main').on('scroll', function () {
+                if (state.page >= pageCount - 1) return;
+                if (this.scrollTop + this.clientHeight >= this.scrollHeight - 420) {
+                    state.page++;
+                    render();
+                }
             });
             root.find('[data-group]').on('hover:enter', function () {
                 state.category = $(this).attr('data-group');
