@@ -21,6 +21,8 @@
         page: 0,
         loading: false,
         error: '',
+        epgLoaded: false,
+        epgError: '',
         refreshView: null,
         focusKey: '',
         guideChannelId: '',
@@ -30,6 +32,8 @@
 
     if (window[PLUGIN_ID + '_ready']) return;
     window[PLUGIN_ID + '_ready'] = true;
+
+    /* ---------- persistence ---------- */
 
     function readStore(key, fallback) {
         try {
@@ -42,10 +46,58 @@
         try { Lampa.Storage.set(PLUGIN_ID + '_' + key, value); } catch (e) {}
     }
 
+    /* ---------- settings helpers ---------- */
+
+    function epgEnabled() {
+        try { return !Lampa.Storage || Lampa.Storage.field(PLUGIN_ID + '_show_epg') !== false; }
+        catch (e) { return true; }
+    }
+
+    function previewVideoEnabled() {
+        try { return !Lampa.Storage || Lampa.Storage.field(PLUGIN_ID + '_preview_video', true) !== false; }
+        catch (e) { return true; }
+    }
+
+    function cardEpgEnabled() {
+        try { return !Lampa.Storage || Lampa.Storage.field(PLUGIN_ID + '_card_epg', true) !== false; }
+        catch (e) { return true; }
+    }
+
+    function previewDelay() {
+        try {
+            var value = parseInt(Lampa.Storage.get(PLUGIN_ID + '_preview_delay', '450'), 10);
+            return value > 0 ? value : 450;
+        } catch (e) { return 450; }
+    }
+
+    function gridPageSize() {
+        try {
+            var value = parseInt(Lampa.Storage.get(PLUGIN_ID + '_page_size', '48'), 10);
+            return value > 0 ? value : 48;
+        } catch (e) { return 48; }
+    }
+
+    function epgRefreshMinutes() {
+        try {
+            return parseInt(Lampa.Storage.get(PLUGIN_ID + '_epg_refresh', '0'), 10) || 0;
+        } catch (e) { return 0; }
+    }
+
+    /* ---------- utils ---------- */
+
     function escapeHtml(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
             return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
         });
+    }
+
+    function debounce(fn, wait) {
+        var timer = null;
+        return function () {
+            var args = arguments, self = this;
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(function () { timer = null; fn.apply(self, args); }, wait);
+        };
     }
 
     function parseAttributes(line) {
@@ -57,7 +109,7 @@
     }
 
     function parseM3U(text) {
-        var lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/);
+        var lines = String(text || '').replace(/^﻿/, '').split(/\r?\n/);
         var result = [];
         var pending = null;
         lines.forEach(function (line) {
@@ -110,11 +162,14 @@
         });
     }
 
+    /* ---------- catalogues ---------- */
+
     function loadCatalogues(force) {
         if (state.loading && !force) return Promise.resolve();
         state.loading = true;
         state.error = '';
         state.premium = [];
+        if (state.refreshView) state.refreshView();
         var jobs = [
             requestText(URLS.channels).then(function (value) { state.channels = parseM3U(value); }),
             requestText(URLS.movies).then(function (value) { state.movies = parseM3U(value); }),
@@ -151,8 +206,28 @@
         });
     }
 
-    function loadEPG() {
+    /* ---------- EPG ---------- */
+
+    var lastEpgLoad = 0;
+    var epgTimer = null;
+
+    function scheduleEpgRefresh() {
+        if (epgTimer) { clearTimeout(epgTimer); epgTimer = null; }
+        var minutes = epgRefreshMinutes();
+        if (!minutes || !epgEnabled()) return;
+        epgTimer = setTimeout(function () {
+            loadEPG(true).catch(function () {}).then(function () {
+                scheduleEpgRefresh();
+            });
+        }, minutes * 60000);
+    }
+
+    function loadEPG(force) {
         if (!epgEnabled()) return Promise.resolve();
+        if (!force && lastEpgLoad && state.epgLoaded && Date.now() - lastEpgLoad < 300000) {
+            return Promise.resolve();
+        }
+        lastEpgLoad = Date.now();
         return Promise.all([
             requestText(URLS.epg).then(function (content) {
                 var payload = JSON.parse(content);
@@ -189,6 +264,7 @@
             state.epg = merged;
             state.epgLoaded = true;
             state.epgError = Object.keys(merged).length ? '' : 'Не вдалося завантажити EPG';
+            scheduleEpgRefresh();
             if (Lampa.PlayerIPTV && Lampa.PlayerIPTV.select && Lampa.Player.programReady) {
                 var activeChannel = Lampa.PlayerIPTV.select();
                 if (activeChannel && (activeChannel.id || activeChannel.tvg_id)) {
@@ -264,10 +340,7 @@
             .replace(/ё/g, 'е').replace(/[^a-zа-яіїєґ0-9]+/gi, ' ').replace(/\s+/g, ' ').trim();
     }
 
-    function epgEnabled() {
-        try { return !Lampa.Storage || Lampa.Storage.field(PLUGIN_ID + '_show_epg') !== false; }
-        catch (e) { return true; }
-    }
+    /* ---------- favorites / history ---------- */
 
     function isFavorite(item) {
         return state.favorites.indexOf(item.url) >= 0;
@@ -286,6 +359,8 @@
         state.history = state.history.slice(0, 40);
         saveStore('history', state.history);
     }
+
+    /* ---------- playback ---------- */
 
     function playChannel(item, index) {
         addHistory({ title: item.title, url: item.url, logo: item.logo, type: 'channel' });
@@ -373,6 +448,21 @@
         } else Lampa.Noty.show('Плеєр Lampa недоступний');
     }
 
+    function playHistoryEntry(entry) {
+        if (!entry) return;
+        if (entry.type === 'channel') {
+            var channel = state.channels.find(function (x) { return x.url === entry.url; });
+            if (channel) playChannel(channel, state.channels.indexOf(channel));
+            else if (Lampa.Player && Lampa.Player.play) Lampa.Player.play({ url: entry.url, title: entry.title });
+        } else {
+            var vod = state.movies.concat(state.series).find(function (x) { return x.url === entry.url; });
+            if (vod) playVod(vod, vod === state.movies.find(function (x) { return x.url === entry.url; }) ? 'movies' : 'series');
+            else if (Lampa.Player && Lampa.Player.play) Lampa.Player.play({ url: entry.url, title: entry.title });
+        }
+    }
+
+    /* ---------- premium helpers ---------- */
+
     function isPremiumLanguageAllowed(item) {
         var language = String(item.audioLang || '').toLowerCase();
         return /(^|[,;\s])(uk|ua|ukr|ukrainian|українська|ru|rus|russian|російська)([,;\s]|$)/i.test(language);
@@ -420,21 +510,25 @@
         return items;
     }
 
+    /* ---------- styles ---------- */
+
+    var STAR_SVG = '<svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>';
+
     var STYLE = [
         '.miptv{position:relative;top:0;color:#f4f7ff;background:#080d19;width:100%;height:100vh;min-height:100vh;padding:1em 1.5em;overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box;font-family:Arial,sans-serif}',
         '.miptv *{box-sizing:border-box}.miptv__top{display:flex;align-items:center;justify-content:space-between;margin-bottom:.8em;flex:0 0 auto}',
         '.miptv__brand{font-size:1.45em;font-weight:800;letter-spacing:.08em}.miptv__brand span{color:#36c7ed}',
-        '.miptv__status{color:#8290a8;font-size:.85em}.miptv__layout{display:grid;grid-template-columns:11em minmax(0,1fr);gap:1.2em;flex:1 1 auto;min-height:0;height:100%;overflow:hidden}',
+        '.miptv__status{color:#8290a8;font-size:.85em;text-align:right}.miptv__layout{display:grid;grid-template-columns:11em minmax(0,1fr);gap:1.2em;flex:1 1 auto;min-height:0;height:100%;overflow:hidden}',
         '.miptv__nav{display:flex;flex-direction:column;gap:.55em;min-height:0;overflow-y:auto}.miptv__nav button{background:#111b2c;border:1px solid transparent;border-radius:.7em;color:#b9c5d8;padding:.9em;text-align:left;font-size:1em;flex:0 0 auto}',
-        '.miptv__nav button.active{background:#12354b;color:#fff;border-color:#29bde6}.miptv button.selector:focus,.miptv button:focus,.miptv .selector.focus{outline:3px solid #43d2f5;outline-offset:3px;border-color:#43d2f5;box-shadow:0 0 0 2px rgba(67,210,245,.22);position:relative;z-index:2}',
+        '.miptv__nav button.active{background:#12354b;color:#fff;border-color:#29bde6}.miptv button.selector:focus,.miptv button:focus,.miptv input:focus,.miptv .selector.focus{outline:3px solid #43d2f5;outline-offset:3px;border-color:#43d2f5;box-shadow:0 0 0 2px rgba(67,210,245,.22);position:relative;z-index:2}',
         '.miptv__main{min-width:0;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 .3em .8em 0;scrollbar-width:thin}.miptv__hero{background:linear-gradient(110deg,#102c45,#101b31 62%,#17213a);border:1px solid #243b59;border-radius:1.1em;padding:1.8em 2em;margin-bottom:1.5em}',
         '.miptv__eyebrow{color:#45c8ed;text-transform:uppercase;letter-spacing:.15em;font-size:.75em;font-weight:bold}.miptv__hero h2{font-size:2em;margin:.45em 0}.miptv__hero p{color:#aab8cc;margin:0}',
         '.miptv__toolbar{display:flex;gap:.8em;align-items:center;flex-wrap:wrap;margin:1em 0 1.2em}.miptv__toolbar input{background:#111b2c;border:1px solid #2a3b55;border-radius:.6em;color:#fff;padding:.8em 1em;min-width:16em;font-size:1em}.miptv__search-label{color:#45c8ed;font-weight:bold;white-space:nowrap}',
         '.miptv__toolbar button{background:#17243a;color:#dce8f7;border:1px solid #2b405e;border-radius:.6em;padding:.75em 1em}',
         '.miptv__groups{display:flex;gap:.5em;overflow-x:auto;overflow-y:hidden;padding:.3em 0 1em;flex:0 0 auto}.miptv__groups button{white-space:nowrap;background:#111b2c;color:#aebbd0;border:1px solid #27364d;border-radius:2em;padding:.55em .9em;flex:0 0 auto}.miptv__groups button.active{background:#16415a;color:#fff;border-color:#35c5e9}',
-        '.miptv__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.8em;max-height:none;overflow:visible;align-content:start;padding:.3em}.miptv__card{background:#111b2b;border:1px solid #22334c;border-radius:.8em;min-height:8.4em;padding:1em;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:.7em;overflow:hidden}',
+        '.miptv__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.8em;max-height:none;overflow:visible;align-content:start;padding:.3em}.miptv__card{background:#111b2b;border:1px solid #22334c;border-radius:.8em;min-height:8.4em;padding:1em;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:.7em;overflow:hidden;position:relative}',
         '.miptv__card:hover{background:#172a42}.miptv__logo{height:3.3em;display:flex;align-items:center;justify-content:center}.miptv__logo img{max-width:80%;max-height:3.2em;object-fit:contain}.miptv__name{font-weight:700;line-height:1.3}.miptv__meta{font-size:.78em;color:#8ea1bc;display:flex;justify-content:space-between;gap:.5em}.miptv__tags{display:flex;gap:.35em;flex-wrap:wrap}.miptv__tag{font-size:.68em;color:#bfefff;background:#15384c;border:1px solid #285b73;border-radius:1em;padding:.2em .5em}',
-        '.miptv__empty{padding:1.3em;color:#98a8bf;background:#111b2b;border-radius:.8em;flex:0 0 auto}.miptv__loading{color:#49c9ec;padding:.7em 0;flex:0 0 auto}',
+        '.miptv__empty{padding:1.3em;color:#98a8bf;background:#111b2b;border-radius:.8em;flex:0 0 auto}.miptv__loading{color:#49c9ec;padding:.7em 0;flex:0 0 auto}.miptv__error{padding:1em;color:#ffb4b4;background:#2a1420;border:1px solid #5c2b38;border-radius:.8em;margin:.6em 0;flex:0 0 auto}',
         '.miptv__preview{display:grid;grid-template-columns:minmax(12em,.9fr) minmax(0,1.1fr);gap:1.2em;background:#0e1929;border:1px solid #29415e;border-radius:1em;padding:1em;margin:1em 0 1.2em;min-height:11em}',
         '.miptv__preview-media{position:relative;min-height:9em;background:#050a12;border-radius:.65em;overflow:hidden;display:flex;align-items:center;justify-content:center}',
         '.miptv__preview-media video,.miptv__preview-media img{width:100%;height:100%;max-height:13em;object-fit:contain}',
@@ -447,7 +541,16 @@
         '.miptv__preview-progress{height:.3em;background:#26364b;border-radius:1em;overflow:hidden;margin-top:.25em}.miptv__preview-progress span{display:block;height:100%;background:#35c5e9}',
         '.miptv__preview-hint{font-size:.78em;color:#8ea1bc;margin-top:.2em}',
         '.miptv__program{background:#111b2b;border:1px solid #263a55;border-radius:.7em;padding:1em;margin:.55em 0}.miptv__program.current{border-color:#35c5e9;background:#123047}.miptv__program-title{font-weight:700;margin-bottom:.45em}.miptv__program-time{font-size:.85em;color:#8ea1bc}.miptv__guide-back{margin:0 0 1em;background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}',
-        '.miptv__fav{float:right;color:#f4c95d;font-size:1.2em;cursor:pointer}.miptv__recent{white-space:nowrap;max-width:18em;overflow:hidden;text-overflow:ellipsis;background:#111b2c;color:#e7eef9;border:1px solid #27364d;border-radius:.7em;padding:.8em 1em}.miptv__pages{display:flex;align-items:center;justify-content:center;gap:1.2em;padding:1em}.miptv__pages button{background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}.miptv__pages button:disabled{opacity:.35}',
+        '.miptv__fav{position:absolute;top:.6em;right:.7em;color:#5a6d88;font-size:1.1em;cursor:pointer;line-height:1;z-index:3}.miptv__fav.active{color:#f4c95d}.miptv__recent{white-space:nowrap;max-width:18em;overflow:hidden;text-overflow:ellipsis;background:#111b2c;color:#e7eef9;border:1px solid #27364d;border-radius:.7em;padding:.8em 1em}.miptv__pages{display:flex;align-items:center;justify-content:center;gap:1.2em;padding:1em}.miptv__pages button{background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}.miptv__pages button:disabled{opacity:.35}',
+        '.miptv__epg-now{font-size:.72em;color:#7fd4f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.miptv__resume{border:1px solid #35c5e9!important;background:linear-gradient(110deg,#123a54,#101b31)!important;margin-bottom:1em;min-height:5em}',
+        '.miptv__resume .miptv__resume-play{color:#45c8ed;font-weight:bold;letter-spacing:.1em;font-size:.8em}',
+        '.miptv__stats{display:flex;gap:.8em;flex-wrap:wrap;margin:0 0 1.2em}',
+        '.miptv__stat{background:#111b2c;border:1px solid #27364d;border-radius:.7em;padding:.8em 1.2em;color:#b9c5d8;font-size:.92em;min-width:8em}',
+        '.miptv__stat b{color:#45c8ed;display:block;font-size:1.4em;margin-bottom:.15em}',
+        '.miptv__guide-title{font-size:1.2em;font-weight:bold;color:#fff;margin:.2em 0 .8em}',
+        '.miptv__nav::-webkit-scrollbar,.miptv__main::-webkit-scrollbar,.miptv__groups::-webkit-scrollbar{width:6px;height:6px}',
+        '.miptv__nav::-webkit-scrollbar-thumb,.miptv__main::-webkit-scrollbar-thumb,.miptv__groups::-webkit-scrollbar-thumb{background:#2b405e;border-radius:3px}',
         'body.marisava-iptv-fullscreen .head,body.marisava-iptv-fullscreen .wrap__left,body.marisava-iptv-fullscreen .navigation-bar{display:none!important}',
         'body.marisava-iptv-fullscreen .wrap{height:100vh!important;min-height:100vh!important}',
         'body.marisava-iptv-fullscreen .wrap__content{width:100%!important;max-width:none!important;height:100vh!important;min-height:100vh!important;padding-top:0!important;margin:0!important;transform:none!important;flex:1 1 100%!important}',
@@ -468,6 +571,8 @@
         '@media(max-width:760px){.miptv{padding:.6em}.miptv__layout{grid-template-columns:1fr}.miptv__nav{flex-direction:row;overflow:auto}.miptv__nav button{white-space:nowrap}.miptv__hero h2{font-size:1.4em}.miptv--channels .miptv__layout{grid-template-columns:1fr}.miptv--channels .miptv__preview{grid-template-columns:1fr;min-height:13em;height:13em;flex-basis:13em}.miptv--channels .miptv__preview-copy{display:none}}'
     ].join('');
 
+    /* ---------- screen ---------- */
+
     function Screen(object) {
         var root = $('<div class="miptv"></div>');
         var self = this;
@@ -475,14 +580,24 @@
         var previewTimer = null;
         var previewCurrentUrl = '';
         var previewHls = null;
+        var minuteTimer = null;
+
+        /* --- preview helpers --- */
 
         function previewProgram(item) {
-            var guide = epgEnabled() && item && item.id ? (state.epg[item.id] || []) : [];
+            var guide = epgEnabled() && cardEpgEnabled() && item && item.id ? (state.epg[item.id] || []) : [];
             var now = Date.now();
             var current = guide.find(function (program) { return program.start <= now && program.stop > now; });
             var next = current ? guide.find(function (program) { return program.start >= current.stop; }) : guide.find(function (program) { return program.start > now; });
             var percent = current && current.stop > current.start ? Math.max(0, Math.min(100, (now - current.start) / (current.stop - current.start) * 100)) : 0;
             return { current: current, next: next, percent: percent };
+        }
+
+        function stopPreviewVideo() {
+            var video = root.find('.miptv__preview video')[0];
+            if (video) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (ignore) {} }
+            if (previewHls) { try { previewHls.destroy(); } catch (ignoreHls) {} previewHls = null; }
+            previewCurrentUrl = '';
         }
 
         function updatePreview(item, allowVideo) {
@@ -491,32 +606,38 @@
             var info = previewProgram(item);
             var logo = panel.find('.miptv__preview-logo');
             if (item.logo) logo.attr('src', item.logo).show(); else logo.hide();
-            panel.find('.miptv__preview-title').text(item.title || 'Телеканал');
-            panel.find('.miptv__preview-program').text(info.current ? 'ЗАРАЗ · ' + info.current.title : 'Поточна передача недоступна');
-            panel.find('.miptv__preview-next').text(info.next ? 'Далі · ' + info.next.title : 'Наступна передача невідома');
-            panel.find('.miptv__preview-meta').text(item.group || 'Телеканал');
+            panel.find('.miptv__preview-title').text(item.title || 'Без назви');
+            panel.find('.miptv__preview-program').text(info.current ? 'ЗАРАЗ · ' + info.current.title : (state.activeScreen === 'channels' ? 'Поточна передача недоступна' : ''));
+            panel.find('.miptv__preview-next').text(info.next ? 'ДАЛІ · ' + info.next.title : '');
+            panel.find('.miptv__preview-meta').text(
+                (item.group || '') +
+                (item.quality ? '  ·  ' + item.quality : '') +
+                (item.streamStatus ? '  ·  ' + item.streamStatus : '')
+            );
             panel.find('.miptv__preview-progress span').css('width', info.percent + '%');
             var video = panel.find('video')[0];
             if (!video) return;
-            var canNativeHls = video.canPlayType && (video.canPlayType('application/vnd.apple.mpegurl') || video.canPlayType('application/x-mpegURL'));
-            var canHlsJs = !!(window.Hls && window.Hls.isSupported && window.Hls.isSupported());
-            if (!allowVideo || (!canNativeHls && !canHlsJs) || !item.url || !/^https?:\/\//i.test(item.url)) {
-                if (video.getAttribute('src') || previewHls) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (ignore) {} if (previewHls) { try { previewHls.destroy(); } catch (ignoreHls) {} previewHls = null; } previewCurrentUrl = ''; }
-                panel.find('.miptv__preview-placeholder').text((canNativeHls || canHlsJs) ? 'Виберіть канал для перегляду' : 'Відеопопередній перегляд залежить від підтримки HLS пристроєм').show();
-                logo.show(); video.hide(); return;
+            var placeholder = panel.find('.miptv__preview-placeholder');
+            var isHls = /\.m3u8($|\?)/i.test(item.url || '');
+            var canNative = !isHls || !!(video.canPlayType && (video.canPlayType('application/vnd.apple.mpegurl') || video.canPlayType('application/x-mpegURL')));
+            var canHlsJs = isHls && !!(window.Hls && window.Hls.isSupported && window.Hls.isSupported());
+            var canPlay = canNative || canHlsJs;
+            if (!allowVideo || !canPlay || !item.url || !/^https?:\/\//i.test(item.url)) {
+                stopPreviewVideo();
+                placeholder.text(canPlay ? 'Виберіть канал для перегляду' : 'Відеопопередній перегляд залежить від підтримки HLS пристроєм').show();
+                logo.show(); video.hide();
+                return;
             }
-            panel.find('.miptv__preview-placeholder').hide(); video.show(); logo.hide();
+            placeholder.hide(); video.show(); logo.hide();
             if (previewCurrentUrl !== item.url) {
+                stopPreviewVideo();
+                previewCurrentUrl = item.url;
                 try {
-                    video.pause();
-                    if (previewHls) { previewHls.destroy(); previewHls = null; }
-                    video.removeAttribute('src');
-                    previewCurrentUrl = item.url;
-                    if (canNativeHls) {
+                    if (canNative) {
                         video.src = item.url;
                         var nativePlay = video.play();
                         if (nativePlay && typeof nativePlay.catch === 'function') nativePlay.catch(function () {
-                            panel.find('.miptv__preview-placeholder').text('Пристрій не дозволив запустити мініперегляд').show();
+                            placeholder.text('Пристрій не дозволив запустити мініперегляд').show();
                         });
                     } else {
                         previewHls = new window.Hls({ maxBufferLength: 8, maxMaxBufferLength: 12, enableWorker: false });
@@ -525,366 +646,367 @@
                             if (previewHls !== activeHls) return;
                             var hlsPlay = video.play();
                             if (hlsPlay && typeof hlsPlay.catch === 'function') hlsPlay.catch(function () {
-                                panel.find('.miptv__preview-placeholder').text('Пристрій не дозволив запустити мініперегляд').show();
+                                placeholder.text('Пристрій не дозволив запустити мініперегляд').show();
                             });
                         });
                         previewHls.on(window.Hls.Events.ERROR, function (event, data) {
                             if (previewHls === activeHls && data && data.fatal) {
-                                panel.find('.miptv__preview-placeholder').text('Не вдалося відтворити попередній перегляд цього потоку').show();
+                                placeholder.text('Не вдалося відтворити попередній перегляд цього потоку').show();
                             }
                         });
                         previewHls.loadSource(item.url);
                         previewHls.attachMedia(video);
                     }
-                } catch (error) { panel.find('.miptv__preview-placeholder').text('Мініперегляд недоступний для цього потоку').show(); }
+                } catch (error) {
+                    placeholder.text('Мініперегляд недоступний для цього потоку').show();
+                }
             }
         }
 
         function schedulePreview(index) {
-            if (state.activeScreen !== 'channels') return;
+            if (['channels', 'movies', 'series'].indexOf(state.activeScreen) < 0) return;
             if (previewTimer) clearTimeout(previewTimer);
-            previewTimer = setTimeout(function () { var item = currentItems()[index]; if (item) updatePreview(item, true); }, 450);
+            previewTimer = setTimeout(function () {
+                var item = currentItems()[index];
+                if (item) updatePreview(item, previewVideoEnabled());
+            }, previewDelay());
         }
 
         function stopPreview() {
             if (previewTimer) clearTimeout(previewTimer);
             previewTimer = null;
-            var video = root.find('.miptv__preview video')[0];
-            if (video) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (ignore) {} }
-            if (previewHls) { try { previewHls.destroy(); } catch (ignoreHls) {} previewHls = null; }
-            previewCurrentUrl = '';
+            stopPreviewVideo();
         }
+
+        /* --- navigation --- */
+
+        function scrollFocusedElement(el) {
+            if (!el || !el.getBoundingClientRect) return;
+            var container = el.closest ? el.closest('.miptv__main, .miptv__groups, .miptv__nav') : null;
+            if (!container) return;
+            var itemRect = el.getBoundingClientRect();
+            var box = container.getBoundingClientRect();
+            if (itemRect.top < box.top) container.scrollTop -= (box.top - itemRect.top) + 12;
+            else if (itemRect.bottom > box.bottom) container.scrollTop += (itemRect.bottom - box.bottom) + 12;
+            if (itemRect.left < box.left) container.scrollLeft -= (box.left - itemRect.left) + 12;
+            else if (itemRect.right > box.right) container.scrollLeft += (itemRect.right - box.right) + 12;
+        }
+
+        function focusElement(el) {
+            if (!el) return;
+            try { Lampa.Controller.collectionFocus(el, root); }
+            catch (e) { try { if (el.focus) el.focus(); } catch (e2) {} }
+            scrollFocusedElement(el);
+        }
+
+        function moveFocus(direction) {
+            var current = root.find('.selector.focus')[0] || root.find('.selector:focus')[0];
+            if (!current) { focusElement(root.find('.selector')[0]); return; }
+            var rect = current.getBoundingClientRect();
+            var cx = rect.left + rect.width / 2;
+            var cy = rect.top + rect.height / 2;
+            var best = null;
+            var bestScore = Infinity;
+            root.find('.selector').each(function () {
+                if (this === current) return;
+                var r = this.getBoundingClientRect();
+                if (!r.width && !r.height) return;
+                var dx = r.left + r.width / 2 - cx;
+                var dy = r.top + r.height / 2 - cy;
+                var primary = 0, secondary = 0;
+                if (direction === 'left') { if (dx >= -2) return; primary = -dx; secondary = Math.abs(dy); }
+                else if (direction === 'right') { if (dx <= 2) return; primary = dx; secondary = Math.abs(dy); }
+                else if (direction === 'up') { if (dy >= -2) return; primary = -dy; secondary = Math.abs(dx); }
+                else { if (dy <= 2) return; primary = dy; secondary = Math.abs(dx); }
+                var score = primary + secondary * 2.5;
+                if (score < bestScore) { bestScore = score; best = this; }
+            });
+            if (best) focusElement(best);
+        }
+
+        /* --- html builders --- */
+
+        function statusText() {
+            var parts = [];
+            if (state.loading) parts.push('Завантаження…');
+            parts.push('Канали: ' + state.channels.length);
+            if (state.movies.length) parts.push('Фільми: ' + state.movies.length);
+            if (state.series.length) parts.push('Серіали: ' + state.series.length);
+            if (state.epgLoaded) parts.push('EPG: ✓');
+            else if (state.epgError) parts.push('EPG: ✗');
+            return parts.join(' · ');
+        }
+
+        function cardHtml(item, index) {
+            var info = state.activeScreen === 'channels' || state.activeScreen === 'guide' ? previewProgram(item) : { current: null };
+            var tags = (item.groups && item.groups.length ? item.groups : [item.group || 'Інше']).slice(0, 2);
+            return '<button class="miptv__card selector" data-item="' + index + '" data-focus-id="item-' + index + '">' +
+                '<span class="miptv__fav' + (isFavorite(item) ? ' active' : '') + '" data-fav="' + index + '">' + STAR_SVG + '</span>' +
+                '<div class="miptv__logo">' + (item.logo ? '<img src="' + escapeHtml(item.logo) + '" alt="" onerror="this.style.display=\'none\'">' : '') + '</div>' +
+                '<div class="miptv__name">' + escapeHtml(item.title) + '</div>' +
+                (info.current ? '<div class="miptv__epg-now">' + escapeHtml(info.current.title) + '</div>' : '') +
+                '<div class="miptv__meta"><span>' + escapeHtml(item.quality || item.streamStatus || '') + '</span><span>' + escapeHtml(item.source || '') + '</span></div>' +
+                '<div class="miptv__tags">' + tags.map(function (t) { return '<span class="miptv__tag">' + escapeHtml(t) + '</span>'; }).join('') + '</div>' +
+                '</button>';
+        }
+
+        function previewPanelHtml() {
+            return '<div class="miptv__preview">' +
+                '<div class="miptv__preview-media">' +
+                '<div class="miptv__preview-placeholder">Виберіть елемент для перегляду</div>' +
+                '<img class="miptv__preview-logo" style="display:none" alt="">' +
+                '<video playsinline webkit-playsinline preload="none" style="display:none"></video>' +
+                '</div>' +
+                '<div class="miptv__preview-copy">' +
+                '<div class="miptv__preview-label">Попередній перегляд</div>' +
+                '<div class="miptv__preview-title"></div>' +
+                '<div class="miptv__preview-program"></div>' +
+                '<div class="miptv__preview-next"></div>' +
+                '<div class="miptv__preview-meta"></div>' +
+                '<div class="miptv__preview-progress"><span style="width:0%"></span></div>' +
+                '<div class="miptv__preview-hint">OK — дивитися · довге OK — в обране · пауза/стоп — у плеєрі</div>' +
+                '</div></div>';
+        }
+
+        function renderHome() {
+            var html = '<div class="miptv__hero">' +
+                '<div class="miptv__eyebrow">Marisava IPTV Player</div>' +
+                '<h2>Телебачення, фільми та серіали</h2>' +
+                '<p>Обирайте розділ у меню ліворуч. Довге натискання OK додає канал в обране.</p></div>';
+            if (state.history.length) {
+                var last = state.history[0];
+                html += '<button class="miptv__card selector miptv__resume" data-resume="0" data-focus-id="resume-0">' +
+                    '<div class="miptv__resume-play">▶ ПРОДОВЖИТИ ПЕРЕГЛЯД</div>' +
+                    '<div class="miptv__name">' + escapeHtml(last.title) + '</div>' +
+                    '<div class="miptv__meta"><span>' + escapeHtml(last.group || last.type || '') + '</span></div></button>';
+            }
+            html += '<div class="miptv__stats">' +
+                '<div class="miptv__stat"><b>' + state.channels.length + '</b>ТБ-канали</div>' +
+                '<div class="miptv__stat"><b>' + state.movies.length + '</b>Фільми</div>' +
+                '<div class="miptv__stat"><b>' + state.series.length + '</b>Серіали</div>' +
+                '<div class="miptv__stat"><b>' + state.favorites.length + '</b>Обране</div></div>';
+            if (state.error) html += '<div class="miptv__error">' + escapeHtml(state.error) + '</div>';
+            return html;
+        }
+
+        function renderGuideList(items) {
+            if (!items.length) return '<div class="miptv__empty">Немає каналів з програмою передач. Спробуйте оновити EPG кнопкою «Оновити».</div>';
+            return '<div class="miptv__grid">' + items.map(function (item, index) { return cardHtml(item, index); }).join('') + '</div>';
+        }
+
+        function renderGuidePrograms() {
+            var channel = state.channels.find(function (c) { return (c.id || '') === state.guideChannelId; }) || { title: state.guideChannelId };
+            var guide = state.epg[state.guideChannelId] || [];
+            var now = Date.now();
+            var html = '<button class="miptv__guide-back selector" data-guide-back="1" data-focus-id="guide-back">← Назад до списку каналів</button>' +
+                '<div class="miptv__guide-title">' + escapeHtml(channel.title) + '</div>';
+            if (!guide.length) return html + '<div class="miptv__empty">Програма для цього каналу відсутня.</div>';
+            guide.slice(0, 60).forEach(function (program) {
+                var current = program.start <= now && program.stop > now;
+                var time = new Date(program.start).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) +
+                    ' – ' + new Date(program.stop).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+                html += '<div class="miptv__program' + (current ? ' current' : '') + '">' +
+                    '<div class="miptv__program-time">' + time + (current ? ' · ЗАРАЗ' : '') + '</div>' +
+                    '<div class="miptv__program-title">' + escapeHtml(program.title) + '</div></div>';
+            });
+            return html;
+        }
+
+        /* --- main render --- */
 
         function render() {
             root.toggleClass('miptv--channels', state.activeScreen === 'channels');
             var nav = [
-                ['home', 'Головна'], ['channels', 'ТБ-канали'],
+                ['home', 'Головна'], ['channels', 'ТБ-канали'], ['guide', 'Програма'],
                 ['movies', 'Фільми'], ['series', 'Серіали'], ['favorites', 'Обране'], ['history', 'Історія']
             ];
-            var isHome = state.activeScreen === 'home';
             var allItems = currentItems();
-            // Keep startup light on Smart TVs: render a small batch and add more as the user scrolls.
-            var pageSize = 48;
+            var pageSize = gridPageSize();
             var pageCount = Math.max(1, Math.ceil(allItems.length / pageSize));
             state.page = Math.max(0, Math.min(state.page, pageCount - 1));
             var items = allItems.slice(0, (state.page + 1) * pageSize);
             var previousMain = root.find('.miptv__main')[0];
             var previousScrollTop = previousMain ? previousMain.scrollTop : 0;
+
             var groups = uniqueGroups(state.activeScreen === 'movies' ? state.movies :
                 state.activeScreen === 'series' ? state.series : state.channels);
             if (['channels', 'guide'].indexOf(state.activeScreen) >= 0 && groups.indexOf('Premium ресурс') < 0) {
                 groups.push('Premium ресурс');
             }
-            // Antena TV is a parent category; reveal its original source groups only after entering it.
             if (state.category === 'Antena TV') {
                 groups = ['Усі', 'Усі категорії'].concat(groups.filter(function (group) { return group.indexOf('Antena TV / ') === 0; }));
             } else {
                 groups = groups.filter(function (group) { return group.indexOf('Antena TV / ') !== 0; });
             }
-            var html = '<div class="miptv__top"><div class="miptv__brand">MARISA<span>VA</span> IPTV</div>' +
-                '<div class="miptv__status">SMART TV PLAYER</div></div><div class="miptv__layout"><aside class="miptv__nav">';
-            nav.forEach(function (entry) {
-                html += '<button class="selector ' + (state.activeScreen === entry[0] ? 'active' : '') +
-                    '" data-screen="' + entry[0] + '" data-focus-id="screen-' + entry[0] + '">' + entry[1] + '</button>';
-            });
-            html += '</aside><main class="miptv__main">';
-            if (isHome) {
-                html += '<section class="miptv__hero"><div class="miptv__eyebrow">Вітаємо у вашому IPTV</div>' +
-                    '<h2>Усе телебачення в одному місці</h2><p>Канали наживо, фільми, серіали та програма передач.</p></section>';
-                html += '<div class="miptv__toolbar"><button class="selector" data-screen="channels">Перейти до телеканалів →</button>' +
-                    '<button class="selector" data-screen="movies">Фільми</button><button class="selector" data-screen="series">Серіали</button></div>';
-                if (state.history.length) {
-                    html += '<h3>Продовжити перегляд</h3><div class="miptv__groups">';
-                    state.history.slice(0, 6).forEach(function (entry, index) {
-                        html += '<button class="miptv__recent selector" data-history="' + index + '" data-focus-id="home-history-' + index + '">' +
-                            escapeHtml(entry.title) + '</button>';
-                    });
-                    html += '</div>';
-                }
-                var onAir = epgEnabled() ? state.channels.filter(function (channel) { return (state.epg[channel.id] || []).length; }).slice(0, 5) : [];
-                if (onAir.length) {
-                    html += '<h3>Зараз в ефірі</h3><div class="miptv__groups">';
-                    onAir.forEach(function (channel) {
-                        var currentProgram = (state.epg[channel.id] || []).find(function (p) { return p.start <= Date.now() && p.stop > Date.now(); });
-                    html += '<button class="miptv__card selector" data-home-channel="' + state.channels.indexOf(channel) + '" data-focus-id="home-channel-' + state.channels.indexOf(channel) + '"><div class="miptv__name">' + escapeHtml(channel.title) +
-                            '</div><div class="miptv__meta">' + escapeHtml(currentProgram ? currentProgram.title : 'Програма передач') + '</div></button>';
-                    });
-                    html += '</div>';
-                } else {
-                    html += '<div class="miptv__meta">Програма передач завантажується разом із каталогом.</div>';
-                }
-                if (state.movies.length) {
-                    html += '<h3>Фільми</h3><div class="miptv__groups">';
-                    state.movies.slice(0, 8).forEach(function (movie, index) {
-                        html += '<button class="miptv__recent selector" data-home-vod="movies" data-home-index="' + index + '" data-focus-id="home-movie-' + index + '">' + escapeHtml(movie.title) + '</button>';
-                    });
-                    html += '</div>';
-                }
-                if (state.series.length) {
-                    html += '<h3>Серіали</h3><div class="miptv__groups">';
-                    state.series.slice(0, 8).forEach(function (series, index) {
-                        html += '<button class="miptv__recent selector" data-home-vod="series" data-home-index="' + index + '" data-focus-id="home-series-' + index + '">' + escapeHtml(series.title) + '</button>';
-                    });
-                    html += '</div>';
-                }
-                if (state.loading) html += '<div class="miptv__loading">Завантаження каталогів…</div>';
-                if (state.epgError) html += '<div class="miptv__meta">EPG: ' + escapeHtml(state.epgError) + '</div>';
-                html += '<div class="miptv__meta">Телеканали: ' + state.channels.length + ' · Фільми: ' +
-                    state.movies.length + ' · Серіали: ' + state.series.length + '</div>';
+
+            var html = '<div class="miptv__top">' +
+                '<div class="miptv__brand">MARISAVA <span>IPTV</span></div>' +
+                '<div class="miptv__status">' + escapeHtml(statusText()) + '</div></div>' +
+                '<div class="miptv__layout">' +
+                '<div class="miptv__nav">' + nav.map(function (entry) {
+                    return '<button class="selector' + (state.activeScreen === entry[0] ? ' active' : '') + '" data-screen="' + entry[0] + '" data-focus-id="nav-' + entry[0] + '">' + entry[1] + '</button>';
+                }).join('') + '</div>' +
+                '<div class="miptv__main">';
+
+            if (state.activeScreen === 'home') {
+                html += renderHome();
             } else if (state.activeScreen === 'guide' && state.guideChannelId) {
-                var guideChannel = state.channels.find(function (channel) { return channel.id === state.guideChannelId; });
-                var programmes = epgEnabled() ? (state.epg[state.guideChannelId] || []) : [];
-                html += '<div class="miptv__eyebrow">MARISAVA IPTV / ПРОГРАМА ПЕРЕДАЧ</div>';
-                html += '<button class="selector miptv__guide-back" data-guide-back="1" data-focus-id="guide-back">← До списку каналів</button>';
-                html += '<h2>' + escapeHtml(guideChannel ? guideChannel.title : 'Програма передач') + '</h2>';
-                if (state.epgError) html += '<div class="miptv__empty">Не вдалося завантажити програму: ' + escapeHtml(state.epgError) + '</div>';
-                else if (!programmes.length) html += '<div class="miptv__empty">Для цього каналу програма передач відсутня.</div>';
-                else {
-                    html += '<div class="miptv__grid">';
-                    programmes.forEach(function (programme) {
-                        var isCurrent = programme.start <= Date.now() && programme.stop > Date.now();
-                        var startTime = programme.start ? new Date(programme.start).toLocaleString() : '';
-                        var stopTime = programme.stop ? new Date(programme.stop).toLocaleTimeString() : '';
-                        html += '<div class="miptv__program' + (isCurrent ? ' current' : '') + '">';
-                        html += '<div class="miptv__program-title">' + (isCurrent ? '● ЗАРАЗ · ' : '') + escapeHtml(programme.title || 'Без назви') + '</div>';
-                        html += '<div class="miptv__program-time">' + escapeHtml(startTime) +
-                            (stopTime ? ' — ' + escapeHtml(stopTime) : '') + '</div></div>';
-                    });
-                    html += '</div>';
-                }
+                html += renderGuidePrograms();
             } else {
-                if (state.activeScreen === 'channels') {
-                    html += '<div class="miptv__toolbar"><label class="miptv__search-label">Пошук ТБ-каналів</label>' +
-                        '<input class="miptv__search selector" data-focus-id="iptv-search" type="search" placeholder="Введіть назву каналу..." value="' +
-                        escapeHtml(state.search) + '"><button class="selector" data-action="refresh">Оновити</button></div>';
-                    var previewItem = items[0] || allItems[0];
-                    var previewInfo = previewProgram(previewItem);
-                    var previewLogo = previewItem && previewItem.logo ? '<img class="miptv__preview-logo" src="' + escapeHtml(previewItem.logo) + '" alt="">' : '<img class="miptv__preview-logo" style="display:none" alt="">';
-                    html += '<section class="miptv__preview"><div class="miptv__preview-media"><video muted autoplay playsinline preload="none" style="display:none"></video>' + previewLogo + '<div class="miptv__preview-placeholder">Мініперегляд з’явиться після вибору каналу</div></div>' +
-                        '<div class="miptv__preview-copy"><div class="miptv__preview-label">Попередній перегляд</div><div class="miptv__preview-title">' + escapeHtml(previewItem ? previewItem.title : 'Оберіть канал') + '</div>' +
-                        '<div class="miptv__preview-program">' + escapeHtml(previewInfo.current ? 'ЗАРАЗ · ' + previewInfo.current.title : 'Поточна передача недоступна') + '</div>' +
-                        '<div class="miptv__preview-next">' + escapeHtml(previewInfo.next ? 'Далі · ' + previewInfo.next.title : 'Наступна передача невідома') + '</div>' +
-                        '<div class="miptv__preview-meta">' + escapeHtml(previewItem ? previewItem.group : 'Телеканал') + '</div>' +
-                        '<div class="miptv__preview-progress"><span style="width:' + previewInfo.percent + '%"></span></div><div class="miptv__preview-hint">OK — відкрити канал · Утримуйте OK — додати в обране</div></div></section>';
-                    html += '<div class="miptv__groups">';
-                    groups.forEach(function (group, groupIndex) {
-                        var groupValue = group === 'Усі категорії' ? 'Antena TV' : group;
-                        var groupLabel = group === 'Усі категорії' ? 'Усі категорії Antena TV' :
-                            group === 'Усі' ? '← До всіх каналів' : group.replace('Antena TV / ', '');
-                        html += '<button class="selector ' + (state.category === groupValue ? 'active' : '') +
-                            '" data-group="' + escapeHtml(groupValue) + '" data-focus-id="group-' + groupIndex + '">' + escapeHtml(groupLabel) + '</button>';
-                    });
-                    html += '</div>';
+                // toolbar
+                html += '<div class="miptv__toolbar">' +
+                    '<span class="miptv__search-label">Пошук</span>' +
+                    '<input class="selector" type="text" value="' + escapeHtml(state.search) + '" placeholder="Назва, група, передача…" data-focus-id="search">' +
+                    '<button class="selector" data-search="1" data-focus-id="search-open">⌨ Ввести</button>' +
+                    (state.search ? '<button class="selector" data-search-clear="1" data-focus-id="search-clear">✕ Очистити</button>' : '') +
+                    '<button class="selector" data-refresh="1" data-focus-id="refresh">⟳ Оновити</button></div>';
+                // groups
+                if (['channels', 'guide', 'movies', 'series'].indexOf(state.activeScreen) >= 0 && groups.length > 1) {
+                    html += '<div class="miptv__groups">' + groups.map(function (group, gi) {
+                        return '<button class="selector' + (state.category === group ? ' active' : '') + '" data-group="' + escapeHtml(group) + '" data-focus-id="group-' + gi + '">' + escapeHtml(group) + '</button>';
+                    }).join('') + '</div>';
+                }
+                if (state.activeScreen === 'guide') {
+                    html += renderGuideList(items);
                 } else {
-                    html += '<div class="miptv__eyebrow">MARISAVA IPTV / КАТАЛОГ</div><h2>' +
-                        escapeHtml(nav.filter(function (x) { return x[0] === state.activeScreen; })[0][1]) + '</h2>';
-                    html += '<div class="miptv__toolbar"><input class="miptv__search selector" data-focus-id="iptv-search" type="search" placeholder="Пошук..." value="' +
-                        escapeHtml(state.search) + '"><button class="selector" data-action="refresh">Оновити</button></div>';
-                    if (['guide', 'movies', 'series'].indexOf(state.activeScreen) >= 0) {
-                        html += '<div class="miptv__groups">';
-                        groups.forEach(function (group, groupIndex) {
-                            var groupValue = group === 'Усі категорії' ? 'Antena TV' : group;
-                            var groupLabel = group === 'Усі категорії' ? 'Усі категорії Antena TV' :
-                                group === 'Усі' ? '← До всіх каналів' : group.replace('Antena TV / ', '');
-                            html += '<button class="selector ' + (state.category === groupValue ? 'active' : '') +
-                                '" data-group="' + escapeHtml(groupValue) + '" data-focus-id="group-' + groupIndex + '">' + escapeHtml(groupLabel) + '</button>';
-                        });
-                        html += '</div>';
+                    if (['channels', 'movies', 'series'].indexOf(state.activeScreen) >= 0) html += previewPanelHtml();
+                    if (state.loading) html += '<div class="miptv__loading">Завантаження каталогів…</div>';
+                    if (state.error) html += '<div class="miptv__error">' + escapeHtml(state.error) + '</div>';
+                    if (items.length) {
+                        html += '<div class="miptv__grid">' + items.map(function (item, index) { return cardHtml(item, index); }).join('') + '</div>';
+                    } else if (!state.loading) {
+                        html += '<div class="miptv__empty">Нічого не знайдено. Спробуйте змінити категорію або запит.</div>';
+                    }
+                    if (pageCount > 1 || (state.page + 1) * pageSize < allItems.length) {
+                        html += '<div class="miptv__pages">' +
+                            '<button class="selector" data-page="prev" data-focus-id="page-prev"' + (state.page <= 0 ? ' disabled' : '') + '>← Попередня</button>' +
+                            '<span>' + (state.page + 1) + ' / ' + pageCount + ' · ' + allItems.length + '</span>' +
+                            '<button class="selector" data-page="more" data-focus-id="page-more"' + ((state.page + 1) * pageSize >= allItems.length ? ' disabled' : '') + '>Ще →</button></div>';
                     }
                 }
-                if (state.loading) html += '<div class="miptv__loading">Завантаження каталогів…</div>';
-                if (state.error) html += '<div class="miptv__empty">' + escapeHtml(state.error) + '</div>';
-                if (!items.length && !state.loading && !state.error) html += '<div class="miptv__empty">Нічого не знайдено.</div>';
-                html += '<div class="miptv__grid">';
-                items.forEach(function (item, index) {
-                    var absoluteIndex = state.page * pageSize + index;
-                    var logo = item.logo ? '<img src="' + escapeHtml(item.logo) + '" alt="">' : '<span>▶</span>';
-                    var guide = epgEnabled() ? (state.epg[item.id] || []) : [];
-                    var current = guide.find(function (p) { return p.start <= Date.now() && p.stop > Date.now(); });
-                    var tags = [];
-                    if (item.audioLang) tags.push(item.audioLang);
-                    if (item.quality) tags.push(item.quality);
-                    if (item.source) tags.push(item.source);
-                    var tagHtml = tags.length ? '<div class="miptv__tags">' + tags.map(function (tag) {
-                        return '<span class="miptv__tag">' + escapeHtml(tag) + '</span>';
-                    }).join('') + '</div>' : '';
-                    html += '<div class="miptv__card selector" data-item="' + absoluteIndex + '" data-focus-id="item-' + absoluteIndex + '">' +
-                        '<span class="miptv__fav" data-fav="' + absoluteIndex + '">' + (isFavorite(item) ? '★' : '☆') + '</span>' +
-                        '<div class="miptv__logo">' + logo + '</div><div class="miptv__name">' +
-                        escapeHtml(item.title) + '</div>' + tagHtml + '<div class="miptv__meta"><span>' +
-                        escapeHtml((item.groups || [item.group || item.type || 'IPTV']).join(' / ')) + '</span>' +
-                        (current ? '<span>' + escapeHtml(current.title) + '</span>' : '') +
-                        '</div></div>';
-                });
-                html += '</div>';
-                if (pageCount > 1) {
-                    html += '<div class="miptv__pages"><button class="selector" data-page="-1" ' +
-                        (state.page === 0 ? 'disabled' : '') + '>← Попередня</button><span>Сторінка ' +
-                        (state.page + 1) + ' з ' + pageCount + '</span><button class="selector" data-page="1" ' +
-                        (state.page >= pageCount - 1 ? 'disabled' : '') + '>Наступна →</button></div>';
-                }
             }
-            html += '</main></div>';
-            stopPreview();
+
+            html += '</div></div>';
             root.html(html);
-            var restoredMain = root.find('.miptv__main')[0];
-            if (restoredMain && previousScrollTop) restoredMain.scrollTop = previousScrollTop;
-            bind();
-            if (Lampa.Controller && Lampa.Controller.collectionSet) {
-                Lampa.Controller.collectionSet(root);
-                var focusTarget = state.focusKey ? root.find('[data-focus-id="' + state.focusKey + '"]') : false;
-                Lampa.Controller.collectionFocus(focusTarget && focusTarget.length ? focusTarget[0] : false, root);
+            bindEvents();
+
+            var main = root.find('.miptv__main')[0];
+            if (main && previousScrollTop) {
+                try { main.scrollTop = previousScrollTop; } catch (e) {}
+            }
+            if (state.focusKey) {
+                try {
+                    if (Lampa.Controller && Lampa.Controller.enabled && Lampa.Controller.enabled() === controllerName) {
+                        Lampa.Controller.toggle(controllerName);
+                    }
+                } catch (e) {}
             }
         }
 
-        function moveFocus(direction) {
-            if (typeof Navigator === 'undefined' || !Navigator.move) return false;
-            // The IPTV view is full-screen: never send focus to Lampa's hidden menu or header.
-            if (Navigator.canmove && !Navigator.canmove(direction)) return false;
-            Navigator.move(direction);
-            return true;
+        /* --- events --- */
+
+        function openKeyboard() {
+            if (Lampa.Keyboard && Lampa.Keyboard.open) {
+                try {
+                    Lampa.Keyboard.open({
+                        value: state.search,
+                        placeholder: 'Назва, група, передача…',
+                        callback: function (value) {
+                            state.search = (value || '').trim();
+                            state.page = 0;
+                            state.focusKey = 'item-0';
+                            render();
+                        }
+                    });
+                    return;
+                } catch (e) {}
+            }
+            var input = root.find('.miptv__toolbar input')[0];
+            if (input && input.focus) input.focus();
         }
 
-        function switchScreen(screen, focusId) {
-            if (!screen || state.activeScreen === screen) return;
-            stopPreview();
+        function switchScreen(screen) {
+            if (state.activeScreen === screen) return;
             state.activeScreen = screen;
-            state.focusKey = screen === 'channels' ? 'iptv-search' : (focusId || 'screen-' + screen);
-            state.guideChannelId = '';
-            state.category = 'Усі';
-            state.search = '';
             state.page = 0;
-            var needsChannels = (screen === 'channels' || screen === 'guide') && !state.channels.length;
-            var needsMovies = screen === 'movies' && !state.movies.length;
-            var needsSeries = screen === 'series' && !state.series.length;
-            if (needsChannels || needsMovies || needsSeries) loadCatalogues().then(render);
+            state.guideChannelId = '';
+            state.focusKey = screen === 'home' ? 'nav-home' : 'item-0';
+            stopPreview();
             render();
         }
 
-        function scrollFocusedElement(element) {
-            if (!element || !element.getBoundingClientRect) return;
-            var parent = element.parentElement;
-            while (parent && parent !== root[0]) {
-                if (parent.classList && (
-                    parent.classList.contains('miptv__main') ||
-                    parent.classList.contains('miptv__grid') ||
-                    parent.classList.contains('miptv__groups') ||
-                    parent.classList.contains('miptv__nav')
-                )) {
-                    var rect = element.getBoundingClientRect();
-                    var box = parent.getBoundingClientRect();
-                    if (parent.scrollHeight > parent.clientHeight + 2) {
-                        if (rect.top < box.top + 8) parent.scrollTop -= box.top + 8 - rect.top;
-                        else if (rect.bottom > box.bottom - 8) parent.scrollTop += rect.bottom - box.bottom + 8;
-                    }
-                    if (parent.scrollWidth > parent.clientWidth + 2) {
-                        if (rect.left < box.left + 8) parent.scrollLeft -= box.left + 8 - rect.left;
-                        else if (rect.right > box.right - 8) parent.scrollLeft += rect.right - box.right + 8;
-                    }
-                }
-                parent = parent.parentElement;
-            }
-        }
+        function bindEvents() {
+            var searchInput = root.find('.miptv__toolbar input');
+            var searchDebounced = debounce(function () {
+                state.search = (searchInput.val() || '').trim();
+                state.page = 0;
+                render();
+            }, 350);
+            searchInput.on('input', searchDebounced);
 
-        function bind() {
             root.find('[data-screen]').on('hover:focus', function () {
-                var screen = $(this).attr('data-screen');
-                var focusId = $(this).attr('data-focus-id') || ('screen-' + screen);
-                if (screen !== state.activeScreen) switchScreen(screen, focusId);
-            }).on('hover:enter', function () {
-                switchScreen($(this).attr('data-screen'), $(this).attr('data-focus-id'));
+                state.focusKey = $(this).attr('data-focus-id') || ('screen-' + $(this).attr('data-screen'));
             });
-            root.find('.miptv__main').on('scroll', function () {
-                if (state.page >= pageCount - 1) return;
-                if (this.scrollTop + this.clientHeight >= this.scrollHeight - 420) {
-                    state.page++;
-                    render();
-                }
+            root.find('[data-screen]').on('hover:enter click', function () {
+                switchScreen($(this).attr('data-screen'));
             });
-            root.find('[data-group]').on('hover:enter', function () {
-                state.category = $(this).attr('data-group');
-                state.focusKey = $(this).attr('data-focus-id') || '';
-                state.page = 0; render();
+
+            root.find('[data-group]').on('hover:focus', function () {
+                state.focusKey = $(this).attr('data-focus-id');
+                scrollFocusedElement(this);
             });
-            root.find('[data-guide-back]').on('hover:enter', function () {
+            root.find('[data-group]').on('hover:enter click', function () {
+                var group = $(this).attr('data-group');
+                state.category = group === 'Усі категорії' ? 'Antena TV' : group;
+                state.page = 0;
+                state.focusKey = 'item-0';
+                render();
+            });
+
+            root.find('[data-page]').on('hover:focus', function () { state.focusKey = $(this).attr('data-focus-id'); });
+            root.find('[data-page]').on('hover:enter click', function () {
+                var action = $(this).attr('data-page');
+                if (action === 'prev' && state.page > 0) state.page--;
+                else if (action === 'more') state.page++;
+                else return;
+                state.focusKey = action === 'more' ? 'page-more' : 'page-prev';
+                render();
+            });
+
+            root.find('[data-search]').on('hover:focus', function () { state.focusKey = 'search-open'; });
+            root.find('[data-search]').on('hover:enter click', openKeyboard);
+            searchInput.on('hover:focus', function () { state.focusKey = 'search'; });
+            searchInput.on('hover:enter', openKeyboard);
+
+            root.find('[data-search-clear]').on('hover:focus', function () { state.focusKey = 'search-clear'; });
+            root.find('[data-search-clear]').on('hover:enter click', function () {
+                state.search = '';
+                state.page = 0;
+                state.focusKey = 'search';
+                render();
+            });
+
+            root.find('[data-refresh]').on('hover:focus', function () { state.focusKey = 'refresh'; });
+            root.find('[data-refresh]').on('hover:enter click', function () {
+                if (Lampa.Noty) Lampa.Noty.show('Оновлення каталогів та EPG…');
+                state.page = 0;
+                loadCatalogues(true).then(function () {
+                    if (state.refreshView) state.refreshView();
+                });
+            });
+
+            root.find('[data-guide-back]').on('hover:focus', function () { state.focusKey = 'guide-back'; });
+            root.find('[data-guide-back]').on('hover:enter click', function () {
                 state.guideChannelId = '';
                 state.focusKey = 'screen-guide';
                 render();
             });
-            root.find('.miptv__search').on('hover:enter', function () {
-                if (!Lampa.Input || !Lampa.Input.edit) return;
-                Lampa.Input.edit({
-                    title: 'Пошук',
-                    value: state.search,
-                    free: true,
-                    nosave: true,
-                    confirmOnly: true
-                }, function (value) {
-                    state.search = value || '';
-                    state.focusKey = 'iptv-search';
-                    state.page = 0;
-                    render();
-                });
+
+            root.find('[data-resume]').on('hover:focus', function () { state.focusKey = 'resume-0'; });
+            root.find('[data-resume]').on('hover:enter click', function () {
+                playHistoryEntry(state.history[0]);
             });
-            root.find('.miptv__search').on('hover:focus', function () {
-                state.focusKey = 'iptv-search';
-            });
-            root.find('.miptv__search').on('input', function () {
-                state.search = this.value;
-                state.page = 0;
-                var pos = this.selectionStart;
-                render();
-                var input = root.find('.miptv__search')[0];
-                if (input) { input.focus(); input.setSelectionRange(pos, pos); }
-            });
-            root.find('[data-action="refresh"]').on('hover:enter', function () {
-                loadCatalogues(true).then(render);
-            });
-            root.find('[data-home-channel]').on('hover:enter', function () {
-                var index = Number($(this).attr('data-home-channel'));
-                var channel = state.channels[index];
-                if (channel) playChannel(channel, index);
-            });
-            root.find('[data-home-vod]').on('hover:enter', function () {
-                var type = $(this).attr('data-home-vod');
-                var index = Number($(this).attr('data-home-index'));
-                var item = (type === 'series' ? state.series : state.movies)[index];
-                if (item) playVod(item, type);
-            });
-            root.find('[data-history]').on('hover:enter', function () {
-                var entry = state.history[Number($(this).attr('data-history'))];
-                if (!entry) return;
-                if (entry.type === 'channel') {
-                    var channel = state.channels.find(function (item) { return item.url === entry.url; });
-                    if (channel) playChannel(channel, state.channels.indexOf(channel));
-                    else if (Lampa.Player && Lampa.Player.play) Lampa.Player.play({ url: entry.url, title: entry.title });
-                } else playVod(entry, entry.type || 'movies');
-            });
-            root.find('[data-page]').on('hover:enter', function () {
-                state.page = Math.max(0, state.page + Number($(this).attr('data-page')));
-                render();
-            });
-            root.find('[data-group]').on('hover:focus', function () {
-                // Keep the focused category visible in the horizontally scrolling category strip.
-                var item = this;
-                var strip = item.parentNode;
-                if (!strip || !strip.getBoundingClientRect) return;
-                var itemRect = item.getBoundingClientRect();
-                var stripRect = strip.getBoundingClientRect();
-                if (itemRect.left < stripRect.left) strip.scrollLeft -= (stripRect.left - itemRect.left) + 12;
-                else if (itemRect.right > stripRect.right) strip.scrollLeft += (itemRect.right - stripRect.right) + 12;
-            });
-            root.find('[data-screen]').on('hover:focus', function () {
-                state.focusKey = $(this).attr('data-focus-id') || ('screen-' + $(this).attr('data-screen'));
-            });
-            root.find('.selector').on('hover:focus', function () {
-                var focusId = $(this).attr('data-focus-id');
-                if (focusId) state.focusKey = focusId;
-                if ($(this).is('[data-item]') && state.activeScreen === 'channels') {
-                    schedulePreview(Number($(this).attr('data-item')));
-                }
-                scrollFocusedElement(this);
-            });
+
             root.find('[data-fav]').on('click', function (event) {
                 if (event && event.stopPropagation) event.stopPropagation();
                 var index = Number($(this).attr('data-fav'));
@@ -892,7 +1014,18 @@
                 if (!item) return;
                 toggleFavorite(item);
                 render();
+                if (Lampa.Noty) Lampa.Noty.show(isFavorite(item) ? 'Додано в обране' : 'Видалено з обраного');
             });
+
+            root.find('.selector').on('hover:focus', function () {
+                var focusId = $(this).attr('data-focus-id');
+                if (focusId) state.focusKey = focusId;
+                if ($(this).is('[data-item]')) {
+                    scrollFocusedElement(this);
+                    schedulePreview(Number($(this).attr('data-item')));
+                }
+            });
+
             root.find('[data-item]').on('hover:long', function () {
                 var index = Number($(this).attr('data-item'));
                 var item = currentItems()[index];
@@ -901,6 +1034,7 @@
                 render();
                 if (Lampa.Noty) Lampa.Noty.show(isFavorite(item) ? 'Додано в обране' : 'Видалено з обраного');
             });
+
             root.find('[data-item]').on('hover:enter', function () {
                 var index = Number($(this).attr('data-item'));
                 var item = currentItems()[index];
@@ -912,25 +1046,23 @@
                         return;
                     }
                     state.focusKey = 'guide-back';
+                    stopPreview();
                     render();
                 } else if (state.activeScreen === 'channels') {
-                    var channelIndex = state.channels.indexOf(item);
-                    playChannel(item, channelIndex);
+                    playChannel(item, state.channels.indexOf(item));
                 } else if (state.activeScreen === 'favorites') {
                     var favIndex = state.channels.indexOf(item);
                     if (favIndex >= 0) playChannel(item, favIndex);
                     else playVod(item, item.type || 'movies');
                 } else if (state.activeScreen === 'history') {
-                    if (item.type === 'channel') {
-                        var historyChannel = state.channels.find(function (x) { return x.url === item.url; });
-                        if (historyChannel) playChannel(historyChannel, state.channels.indexOf(historyChannel));
-                        else Lampa.Player.play({ url: item.url, title: item.title });
-                    } else Lampa.Player.play({ url: item.url, title: item.title });
+                    playHistoryEntry(item);
                 } else {
                     playVod(item, state.activeScreen);
                 }
             });
         }
+
+        /* --- controller --- */
 
         function activateController() {
             if (!Lampa.Controller) return;
@@ -951,10 +1083,29 @@
                         state.guideChannelId = '';
                         state.focusKey = 'screen-guide';
                         render();
+                    } else if (state.search) {
+                        state.search = '';
+                        state.page = 0;
+                        state.focusKey = 'search';
+                        render();
                     } else Lampa.Activity.backward();
                 }
             });
             Lampa.Controller.toggle(controllerName);
+        }
+
+        /* --- lifecycle --- */
+
+        function startTicker() {
+            stopTicker();
+            minuteTimer = setTimeout(function () {
+                if (root.is(':visible')) render();
+                startTicker();
+            }, 60000);
+        }
+
+        function stopTicker() {
+            if (minuteTimer) { clearTimeout(minuteTimer); minuteTimer = null; }
         }
 
         this.create = function () {
@@ -972,15 +1123,19 @@
         this.start = function () {
             state.restoreController = activateController;
             activateController();
+            startTicker();
         };
         this.stop = function () {
             stopPreview();
+            stopTicker();
             if (document.body && document.body.classList) document.body.classList.remove('marisava-iptv-fullscreen');
             if (state.restoreController === activateController) state.restoreController = null;
         };
         this.render = function () { return root; };
+        this.pause = function () { stopPreview(); };
         this.destroy = function () {
             stopPreview();
+            stopTicker();
             if (document.body && document.body.classList) document.body.classList.remove('marisava-iptv-fullscreen');
             if (state.restoreController === activateController) state.restoreController = null;
             if (state.stopPreview === stopPreview) state.stopPreview = null;
@@ -989,6 +1144,8 @@
         };
         this.empty = function () {};
     }
+
+    /* ---------- registration ---------- */
 
     var componentRegistered = false;
     var menuRegistered = false;
@@ -1005,6 +1162,67 @@
         try {
             if (window.console && console.error) console.error('[Marisava IPTV]', lastInitError);
         } catch (ignore2) {}
+    }
+
+    function rerenderPlugin() {
+        if (state.refreshView) {
+            try { state.refreshView(); } catch (e) {}
+        }
+    }
+
+    function initSettings() {
+        if (!Lampa.SettingsApi) return;
+        Lampa.SettingsApi.addComponent({
+            component: PLUGIN_ID,
+            name: 'Marisava IPTV',
+            icon: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 5h18v14H3z"/></svg>'
+        });
+        Lampa.SettingsApi.addParam({
+            component: PLUGIN_ID,
+            param: { name: PLUGIN_ID + '_show_epg', type: 'trigger', default: true },
+            field: { name: 'Показувати програму передач (EPG)' },
+            onChange: function () {
+                if (epgEnabled()) loadEPG(true).then(rerenderPlugin);
+                else {
+                    state.epg = {};
+                    state.epgLoaded = false;
+                    scheduleEpgRefresh();
+                    rerenderPlugin();
+                }
+            }
+        });
+        Lampa.SettingsApi.addParam({
+            component: PLUGIN_ID,
+            param: { name: PLUGIN_ID + '_preview_video', type: 'trigger', default: true },
+            field: { name: 'Відео в попередньому перегляді' },
+            onChange: function () {
+                if (typeof state.stopPreview === 'function') state.stopPreview();
+                rerenderPlugin();
+            }
+        });
+        Lampa.SettingsApi.addParam({
+            component: PLUGIN_ID,
+            param: { name: PLUGIN_ID + '_preview_delay', type: 'select', values: { '250': '0.25 с', '450': '0.45 с', '800': '0.8 с', '1200': '1.2 с' }, default: '450' },
+            field: { name: 'Затримка попереднього перегляду' }
+        });
+        Lampa.SettingsApi.addParam({
+            component: PLUGIN_ID,
+            param: { name: PLUGIN_ID + '_card_epg', type: 'trigger', default: true },
+            field: { name: 'Поточна передача на картках каналів' },
+            onChange: rerenderPlugin
+        });
+        Lampa.SettingsApi.addParam({
+            component: PLUGIN_ID,
+            param: { name: PLUGIN_ID + '_page_size', type: 'select', values: { '24': '24', '48': '48', '96': '96' }, default: '48' },
+            field: { name: 'Елементів на сторінці' },
+            onChange: function () { state.page = 0; rerenderPlugin(); }
+        });
+        Lampa.SettingsApi.addParam({
+            component: PLUGIN_ID,
+            param: { name: PLUGIN_ID + '_epg_refresh', type: 'select', values: { '0': 'Вимкнено', '15': '15 хвилин', '30': '30 хвилин', '60': '60 хвилин' }, default: '0' },
+            field: { name: 'Автооновлення EPG' },
+            onChange: function () { scheduleEpgRefresh(); }
+        });
     }
 
     function init() {
@@ -1034,6 +1252,7 @@
                         '<div class="menu__text">IPTV Player</div></li>');
                     item.on('hover:enter click', function () {
                         state.activeScreen = 'home';
+                        state.focusKey = 'nav-home';
                         Lampa.Activity.push({
                             url: '', title: 'IPTV Player',
                             component: 'marisava_iptv_screen', page: 1
@@ -1046,25 +1265,7 @@
 
             if (!settingsRegistered && Lampa.SettingsApi) {
                 try {
-                    Lampa.SettingsApi.addComponent({
-                        component: PLUGIN_ID,
-                        name: 'Marisava IPTV',
-                        icon: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 5h18v14H3z"/></svg>'
-                    });
-                    Lampa.SettingsApi.addParam({
-                        component: PLUGIN_ID,
-                        param: { name: PLUGIN_ID + '_show_epg', type: 'trigger', default: true },
-                        field: { name: 'Показувати програму передач (EPG)' },
-                        onChange: function () {
-                            if (epgEnabled()) loadEPG().then(function () {
-                                if (state.refreshView) state.refreshView();
-                            });
-                            else {
-                                state.epg = {};
-                                if (state.refreshView) state.refreshView();
-                            }
-                        }
-                    });
+                    initSettings();
                     settingsRegistered = true;
                 } catch (settingsError) {
                     showInitError('екран додано, але налаштування не зареєстровано: ' +
