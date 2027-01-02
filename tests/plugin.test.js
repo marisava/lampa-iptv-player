@@ -86,14 +86,26 @@ test('plugin integrates with native Lampa IPTV, EPG and TV navigation APIs', () 
     assert.match(source, /lampa-iptv-player\/main\/docs\/epg\.json/);
 });
 
-test('catalogues load progressively while preserving focus-driven navigation', () => {
-    assert.match(source, /var pageSize = 48/);
-    assert.match(source, /Math\.ceil\(allItems\.length,? ?\/ pageSize\)/);
-    assert.match(source, /this\.scrollTop \+ this\.clientHeight >= this\.scrollHeight - 420/);
+test('catalogues load progressively with horizontal remote navigation', () => {
+    assert.match(source, /var pageSize = gridPageSize\(\)/);
+    assert.match(source, /Math\.ceil\(allItems\.length \/ pageSize\)/);
+    assert.match(source, /this\.scrollLeft \+ this\.clientWidth >= this\.scrollWidth - 420/);
+    assert.match(source, /\.miptv__nav\{display:flex;flex-direction:row/);
+    assert.match(source, /\.miptv__grid\{display:flex;flex-direction:row/);
+    assert.match(source, /overflow-x:auto;overflow-y:hidden/);
+    assert.doesNotMatch(source, /container\.scrollTop/);
     assert.match(source, /root\.find\('\[data-screen\]'\)\.on\('hover:focus'/);
-    assert.match(source, /function scrollFocusedElement\(element\)/);
+    assert.match(source, /function scrollFocusedElement\(el\)/);
     assert.match(source, /root\.find\('\.selector'\)\.on\('hover:focus'/);
-    assert.match(source, /overscroll-behavior:contain/);
+});
+
+test('channel preview loads HLS.js when native HLS playback is unavailable', () => {
+    assert.match(source, /function loadHlsJs\(\)/);
+    assert.match(source, /cdn\.jsdelivr\.net\/npm\/hls\.js/);
+    assert.match(source, /unpkg\.com\/hls\.js/);
+    assert.match(source, /video\.muted = true/);
+    assert.match(source, /function startWithHlsJs\(\)/);
+    assert.match(source, /state\.activeScreen === 'channels' && items\.length\) schedulePreview\(0\)/);
 });
 
 
