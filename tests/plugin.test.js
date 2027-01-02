@@ -86,8 +86,10 @@ test('plugin integrates with native Lampa IPTV, EPG and TV navigation APIs', () 
     assert.match(source, /lampa-iptv-player\/main\/docs\/epg\.json/);
 });
 
-test('catalogues render as one scrollable collection with focus-driven navigation', () => {
-    assert.match(source, /var pageSize = Math\.max\(1, allItems\.length\)/);
+test('catalogues load progressively while preserving focus-driven navigation', () => {
+    assert.match(source, /var pageSize = 48/);
+    assert.match(source, /Math\.ceil\(allItems\.length,? ?\/ pageSize\)/);
+    assert.match(source, /this\.scrollTop \+ this\.clientHeight >= this\.scrollHeight - 420/);
     assert.match(source, /root\.find\('\[data-screen\]'\)\.on\('hover:focus'/);
     assert.match(source, /function scrollFocusedElement\(element\)/);
     assert.match(source, /root\.find\('\.selector'\)\.on\('hover:focus'/);
