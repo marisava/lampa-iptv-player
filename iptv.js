@@ -437,7 +437,7 @@
 
         function render() {
             var nav = [
-                ['home', 'Головна'], ['channels', 'ТБ-канали'], ['guide', 'Програма передач'],
+                ['home', 'Головна'], ['channels', 'ТБ-канали'],
                 ['movies', 'Фільми'], ['series', 'Серіали'], ['favorites', 'Обране'], ['history', 'Історія']
             ];
             var isHome = state.activeScreen === 'home';
