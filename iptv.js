@@ -447,6 +447,7 @@
         var controllerName = 'marisava_iptv_content';
         var previewTimer = null;
         var previewCurrentUrl = '';
+        var previewHls = null;
 
         function previewProgram(item) {
             var guide = epgEnabled() && item && item.id ? (state.epg[item.id] || []) : [];
@@ -471,19 +472,43 @@
             var video = panel.find('video')[0];
             if (!video) return;
             var canNativeHls = video.canPlayType && (video.canPlayType('application/vnd.apple.mpegurl') || video.canPlayType('application/x-mpegURL'));
-            if (!allowVideo || !canNativeHls || !item.url || !/^https?:\/\//i.test(item.url)) {
-                if (video.getAttribute('src')) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (ignore) {} previewCurrentUrl = ''; }
-                panel.find('.miptv__preview-placeholder').text(canNativeHls ? 'Виберіть канал для перегляду' : 'Відеопопередній перегляд залежить від підтримки HLS пристроєм').show();
-                video.hide(); return;
+            var canHlsJs = !!(window.Hls && window.Hls.isSupported && window.Hls.isSupported());
+            if (!allowVideo || (!canNativeHls && !canHlsJs) || !item.url || !/^https?:\/\//i.test(item.url)) {
+                if (video.getAttribute('src') || previewHls) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (ignore) {} if (previewHls) { try { previewHls.destroy(); } catch (ignoreHls) {} previewHls = null; } previewCurrentUrl = ''; }
+                panel.find('.miptv__preview-placeholder').text((canNativeHls || canHlsJs) ? 'Виберіть канал для перегляду' : 'Відеопопередній перегляд залежить від підтримки HLS пристроєм').show();
+                logo.show(); video.hide(); return;
             }
-            panel.find('.miptv__preview-placeholder').hide(); video.show();
+            panel.find('.miptv__preview-placeholder').hide(); video.show(); logo.hide();
             if (previewCurrentUrl !== item.url) {
                 try {
-                    video.pause(); video.src = item.url; previewCurrentUrl = item.url;
-                    var playResult = video.play();
-                    if (playResult && typeof playResult.catch === 'function') playResult.catch(function () {
-                        panel.find('.miptv__preview-placeholder').text('Пристрій не дозволив запустити мініперегляд').show();
-                    });
+                    video.pause();
+                    if (previewHls) { previewHls.destroy(); previewHls = null; }
+                    video.removeAttribute('src');
+                    previewCurrentUrl = item.url;
+                    if (canNativeHls) {
+                        video.src = item.url;
+                        var nativePlay = video.play();
+                        if (nativePlay && typeof nativePlay.catch === 'function') nativePlay.catch(function () {
+                            panel.find('.miptv__preview-placeholder').text('Пристрій не дозволив запустити мініперегляд').show();
+                        });
+                    } else {
+                        previewHls = new window.Hls({ maxBufferLength: 8, maxMaxBufferLength: 12, enableWorker: false });
+                        var activeHls = previewHls;
+                        previewHls.on(window.Hls.Events.MANIFEST_PARSED, function () {
+                            if (previewHls !== activeHls) return;
+                            var hlsPlay = video.play();
+                            if (hlsPlay && typeof hlsPlay.catch === 'function') hlsPlay.catch(function () {
+                                panel.find('.miptv__preview-placeholder').text('Пристрій не дозволив запустити мініперегляд').show();
+                            });
+                        });
+                        previewHls.on(window.Hls.Events.ERROR, function (event, data) {
+                            if (previewHls === activeHls && data && data.fatal) {
+                                panel.find('.miptv__preview-placeholder').text('Не вдалося відтворити попередній перегляд цього потоку').show();
+                            }
+                        });
+                        previewHls.loadSource(item.url);
+                        previewHls.attachMedia(video);
+                    }
                 } catch (error) { panel.find('.miptv__preview-placeholder').text('Мініперегляд недоступний для цього потоку').show(); }
             }
         }
@@ -499,6 +524,7 @@
             previewTimer = null;
             var video = root.find('.miptv__preview video')[0];
             if (video) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (ignore) {} }
+            if (previewHls) { try { previewHls.destroy(); } catch (ignoreHls) {} previewHls = null; }
             previewCurrentUrl = '';
         }
 
