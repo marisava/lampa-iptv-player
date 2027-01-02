@@ -171,3 +171,10 @@ test('plugin initializes once and registers a working Lampa menu entry', () => {
     vm.runInNewContext(source, sandbox);
     assert.equal(pushed.length, 1);
 });
+
+test('all top-level sections and EPG cards scroll horizontally', () => {
+    assert.doesNotMatch(source, /\['guide', 'Програма'\]/);
+    assert.match(source, /\.miptv__toolbar\{display:flex;gap:\.8em;align-items:center;flex-wrap:nowrap;overflow-x:auto/);
+    assert.match(source, /\.miptv__programs\{display:flex;flex-direction:row/);
+    assert.match(source, /\.miptv__stats\{display:flex;gap:\.8em;flex-wrap:nowrap/);
+});
