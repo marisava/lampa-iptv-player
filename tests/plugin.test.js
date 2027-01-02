@@ -112,13 +112,34 @@ test('remote navigation stays within horizontal rails and moves vertically betwe
     assert.doesNotMatch(source, /var bestScore = Infinity/);
 });
 
+
+test('Lampa remote navigation refreshes selector collection and remembers row focus', () => {
+    assert.match(source, /Lampa\.Controller\.collectionSet\(root\);\s*Lampa\.Controller\.collectionFocus\(el, root\)/);
+    assert.match(source, /typeof enabledController === 'string'[\s\S]*enabledController\.name/);
+    assert.match(source, /function rememberedFocusable\(zone, selector\)/);
+    assert.match(source, /state\.focusMemory\[state\.activeScreen\]/);
+    assert.match(source, /function handleBack\(\)/);
+    assert.match(source, /if \(zone === 'nav' && state\.activeScreen !== 'home'\)\s*\{\s*switchScreen\('home'\)/);
+    assert.match(source, /state\.focusKey = \$\(this\)\.attr\('data-focus-id'\) \|\| 'group-0'/);
+});
+
+test('live preview ticker does not rebuild the video DOM and HLS recovers from stalls', () => {
+    const ticker = source.slice(source.indexOf('        function startTicker() {'), source.indexOf('        function stopTicker() {'));
+    assert.doesNotMatch(ticker, /render\(\)/);
+    assert.match(ticker, /updatePreview\(item, previewVideoEnabled\(\)\)/);
+    assert.match(source, /maxBufferLength: 20/);
+    assert.match(source, /activeHls\.startLoad\(\)/);
+    assert.match(source, /video\.onwaiting = recoverStalledPreview/);
+    assert.match(source, /video\.onended = function/);
+});
+
 test('channel preview loads HLS.js when native HLS playback is unavailable', () => {
     assert.match(source, /function loadHlsJs\(\)/);
     assert.match(source, /cdn\.jsdelivr\.net\/npm\/hls\.js/);
     assert.match(source, /unpkg\.com\/hls\.js/);
     assert.match(source, /video\.muted = true/);
     assert.match(source, /function startWithHlsJs\(\)/);
-    assert.match(source, /state\.activeScreen === 'channels' && items\.length\) schedulePreview\(0\)/);
+    assert.match(source, /state\.activeScreen === 'channels' && items\.length\)\s*\{[\s\S]*schedulePreview\(focusedItem \? Number\(focusedItem\[1\]\) : previewIndex\)/);
 });
 
 

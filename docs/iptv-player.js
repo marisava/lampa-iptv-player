@@ -25,6 +25,8 @@
         epgError: '',
         refreshView: null,
         focusKey: '',
+        screenMemory: {},
+        focusMemory: {},
         guideChannelId: '',
         restoreController: null,
         stopPreview: null
@@ -581,6 +583,9 @@
         var previewCurrentUrl = '';
         var previewHls = null;
         var previewHlsLoadPromise = null;
+        var previewHlsAttempted = false;
+        var previewRecoveryTimer = null;
+        var previewIndex = 0;
         var minuteTimer = null;
 
         /* --- preview helpers --- */
@@ -627,13 +632,21 @@
         }
 
         function stopPreviewVideo() {
+            if (previewRecoveryTimer) {
+                clearTimeout(previewRecoveryTimer);
+                previewRecoveryTimer = null;
+            }
             var video = root.find('.miptv__preview video')[0];
             if (video) {
                 video.onerror = null;
                 video.onplaying = null;
+                video.onwaiting = null;
+                video.onstalled = null;
+                video.onended = null;
                 try { video.pause(); video.removeAttribute('src'); video.load(); } catch (ignore) {}
             }
             if (previewHls) { try { previewHls.destroy(); } catch (ignoreHls) {} previewHls = null; }
+            previewHlsAttempted = false;
             previewCurrentUrl = '';
         }
 
@@ -665,6 +678,7 @@
             if (previewCurrentUrl === item.url) return;
             stopPreviewVideo();
             previewCurrentUrl = item.url;
+            previewHlsAttempted = false;
             video.muted = true;
             video.autoplay = true;
             video.playsInline = true;
@@ -681,12 +695,22 @@
                 if (previewCurrentUrl === item.url) placeholder.text(message).show();
             }
             function startWithHlsJs() {
+                if (previewHlsAttempted || previewHls || previewCurrentUrl !== item.url) return;
+                previewHlsAttempted = true;
                 loadHlsJs().then(function (Hls) {
                     if (previewCurrentUrl !== item.url) return;
                     if (!Hls.isSupported()) throw new Error('Цей пристрій не підтримує HLS/MSE');
                     previewHls = new Hls({
-                        maxBufferLength: 8,
-                        maxMaxBufferLength: 12,
+                        maxBufferLength: 20,
+                        maxMaxBufferLength: 30,
+                        backBufferLength: 30,
+                        maxBufferSize: 30 * 1000 * 1000,
+                        liveSyncDurationCount: 3,
+                        liveMaxLatencyDurationCount: 6,
+                        manifestLoadingMaxRetry: 6,
+                        levelLoadingMaxRetry: 6,
+                        fragLoadingMaxRetry: 6,
+                        fragLoadingRetryDelay: 1000,
                         enableWorker: false,
                         lowLatencyMode: false
                     });
@@ -698,12 +722,19 @@
                             playResult.catch(function () { showError('Натисніть OK на каналі, щоб відкрити повний перегляд'); });
                         }
                     });
+                    var networkRecoveries = 0;
+                    var mediaRecoveries = 0;
                     activeHls.on(Hls.Events.ERROR, function (event, data) {
                         if (previewHls !== activeHls || previewCurrentUrl !== item.url || !data || !data.fatal) return;
-                        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRecoveries < 6) {
+                            networkRecoveries++;
+                            try { activeHls.startLoad(); return; } catch (ignoreNetworkRecovery) {}
+                        }
+                        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 4) {
+                            mediaRecoveries++;
                             try { activeHls.recoverMediaError(); return; } catch (ignoreRecovery) {}
                         }
-                        showError('Потік не дозволив відтворити відео в мініперегляді');
+                        showError('Потік перервався: пристрій або сервер не відновив трансляцію');
                     });
                     activeHls.loadSource(item.url);
                     activeHls.attachMedia(video);
@@ -714,11 +745,39 @@
             }
 
             video.onplaying = function () {
+                if (previewRecoveryTimer) {
+                    clearTimeout(previewRecoveryTimer);
+                    previewRecoveryTimer = null;
+                }
                 if (previewCurrentUrl === item.url) placeholder.hide();
+            };
+            function recoverStalledPreview() {
+                if (previewRecoveryTimer) clearTimeout(previewRecoveryTimer);
+                previewRecoveryTimer = setTimeout(function () {
+                    previewRecoveryTimer = null;
+                    if (previewCurrentUrl !== item.url) return;
+                    if (previewHls) {
+                        try { previewHls.startLoad(); } catch (ignoreStartLoad) {}
+                    }
+                    var playResult = video.play();
+                    if (playResult && typeof playResult.catch === 'function') {
+                        playResult.catch(function () {});
+                    }
+                }, 7000);
+            }
+            video.onwaiting = recoverStalledPreview;
+            video.onstalled = recoverStalledPreview;
+            video.onended = function () {
+                if (previewCurrentUrl !== item.url || state.activeScreen !== 'channels') return;
+                try { video.currentTime = 0; } catch (ignoreTime) {}
+                var playResult = video.play();
+                if (playResult && typeof playResult.catch === 'function') {
+                    playResult.catch(function () {});
+                }
             };
             video.onerror = function () {
                 if (previewCurrentUrl !== item.url) return;
-                if (isHls && !previewHls) startWithHlsJs();
+                if (isHls && !previewHlsAttempted) startWithHlsJs();
                 else showError('Помилка відтворення потоку. Спробуйте відкрити канал повністю');
             };
 
@@ -746,9 +805,10 @@
 
         function schedulePreview(index) {
             if (['channels', 'movies', 'series'].indexOf(state.activeScreen) < 0) return;
+            previewIndex = Math.max(0, Number(index) || 0);
             if (previewTimer) clearTimeout(previewTimer);
             previewTimer = setTimeout(function () {
-                var item = currentItems()[index];
+                var item = currentItems()[previewIndex];
                 if (item) updatePreview(item, previewVideoEnabled());
             }, previewDelay());
         }
@@ -771,15 +831,6 @@
             else if (itemRect.right > box.right) container.scrollLeft += (itemRect.right - box.right) + 12;
         }
 
-        function focusElement(el) {
-            if (!el) return;
-            var focusId = el.getAttribute && el.getAttribute('data-focus-id');
-            if (focusId) state.focusKey = focusId;
-            try { Lampa.Controller.collectionFocus(el, root); }
-            catch (e) { try { if (el.focus) el.focus(); } catch (e2) {} }
-            scrollFocusedElement(el);
-        }
-
         function navigationZone(el) {
             if (!el || !el.closest) return '';
             if (el.closest('.miptv__nav')) return 'nav';
@@ -789,9 +840,41 @@
             return 'main';
         }
 
+        function rememberFocus(focusId, zone) {
+            if (!focusId) return;
+            if (!state.focusMemory[state.activeScreen]) state.focusMemory[state.activeScreen] = {};
+            state.focusMemory[state.activeScreen][zone || 'main'] = focusId;
+            if (zone && zone !== 'nav') state.focusMemory[state.activeScreen].content = focusId;
+            state.focusKey = focusId;
+        }
+
+        function focusElement(el) {
+            if (!el) return;
+            var focusId = el.getAttribute && el.getAttribute('data-focus-id');
+            if (focusId) rememberFocus(focusId, navigationZone(el));
+            try {
+                // Rebuild Lampa's selector collection after every DOM replacement.
+                Lampa.Controller.collectionSet(root);
+                Lampa.Controller.collectionFocus(el, root);
+            } catch (e) {
+                try { if (el.focus) el.focus(); } catch (e2) {}
+            }
+            scrollFocusedElement(el);
+        }
+
         function firstFocusable(selector) {
             var found = root.find(selector);
             return found && found.length ? found[0] : null;
+        }
+
+        function rememberedFocusable(zone, selector) {
+            var memory = state.focusMemory[state.activeScreen] || {};
+            var key = memory[zone];
+            if (key) {
+                var remembered = root.find('[data-focus-id="' + key + '"]');
+                if (remembered.length) return remembered[0];
+            }
+            return firstFocusable(selector);
         }
 
         function moveWithinZone(selector, direction, current) {
@@ -823,9 +906,12 @@
         }
 
         function moveFocus(direction) {
-            var current = root.find('.selector.focus')[0] || root.find('.selector:focus')[0];
+            var current = root.find('.selector.focus')[0] ||
+                root.find('.selector:focus')[0] ||
+                (state.focusKey ? firstFocusable('[data-focus-id="' + state.focusKey + '"]') : null);
+
             if (!current) {
-                focusElement(firstFocusable('[data-focus-id="' + (state.focusKey || 'nav-home') + '"]') || firstFocusable('.selector'));
+                focusElement(firstFocusable('.miptv__nav .selector.active') || firstFocusable('.selector'));
                 return;
             }
 
@@ -838,32 +924,37 @@
                     grid: '.miptv__grid .selector',
                     main: '.miptv__main .selector'
                 };
-                return moveWithinZone(horizontalZones[zone] || '.miptv__main .selector', direction, current);
+                moveWithinZone(horizontalZones[zone] || '.miptv__main .selector', direction, current);
+                return;
             }
 
             var target = null;
             var hasGroups = !!firstFocusable('.miptv__groups .selector');
             if (direction === 'down') {
                 if (zone === 'nav') {
-                    target = firstFocusable(hasGroups ? '.miptv__groups .selector.active' : '.miptv__toolbar .selector');
-                    if (!target) target = firstFocusable(hasGroups ? '.miptv__groups .selector' : '.miptv__grid .selector');
+                    target = hasGroups
+                        ? rememberedFocusable('groups', '.miptv__groups .selector.active')
+                        : rememberedFocusable('toolbar', '.miptv__toolbar .selector');
+                    if (!target) target = rememberedFocusable('grid', '.miptv__grid .selector');
                     if (!target) target = firstFocusable('.miptv__main .selector');
                 } else if (zone === 'toolbar') {
-                    target = firstFocusable(hasGroups ? '.miptv__groups .selector.active' : '.miptv__grid .selector');
-                    if (!target) target = firstFocusable(hasGroups ? '.miptv__groups .selector' : '.miptv__main .selector');
+                    target = hasGroups
+                        ? rememberedFocusable('groups', '.miptv__groups .selector.active')
+                        : rememberedFocusable('grid', '.miptv__grid .selector');
+                    if (!target) target = firstFocusable('.miptv__main .selector');
                 } else if (zone === 'groups') {
-                    target = firstFocusable('.miptv__grid .selector');
+                    target = rememberedFocusable('grid', '.miptv__grid .selector');
+                    if (!target) target = firstFocusable('.miptv__main .selector');
                 }
             } else if (direction === 'up') {
                 if (zone === 'grid') {
-                    target = firstFocusable('.miptv__groups .selector.active') ||
-                        firstFocusable('.miptv__toolbar .selector');
-                } else if (zone === 'groups') {
-                    target = firstFocusable('.miptv__toolbar .selector') ||
+                    target = rememberedFocusable('groups', '.miptv__groups .selector.active') ||
+                        rememberedFocusable('toolbar', '.miptv__toolbar .selector') ||
                         firstFocusable('.miptv__nav .selector.active');
-                } else if (zone === 'toolbar') {
-                    target = firstFocusable('.miptv__nav .selector.active');
-                } else if (zone === 'main') {
+                } else if (zone === 'groups') {
+                    target = rememberedFocusable('toolbar', '.miptv__toolbar .selector') ||
+                        firstFocusable('.miptv__nav .selector.active');
+                } else if (zone === 'toolbar' || zone === 'main') {
                     target = firstFocusable('.miptv__nav .selector.active');
                 }
             }
@@ -878,26 +969,35 @@
                 return;
             }
 
-            var current = root.find('.selector.focus')[0] || root.find('.selector:focus')[0];
+            var current = root.find('.selector.focus')[0] ||
+                root.find('.selector:focus')[0] ||
+                (state.focusKey ? firstFocusable('[data-focus-id="' + state.focusKey + '"]') : null);
             var zone = navigationZone(current);
+            var target = null;
 
-            if (zone === 'toolbar' && state.search) {
-                state.search = '';
-                state.page = 0;
-                state.focusKey = 'search';
-                render();
+            if (zone === 'grid') {
+                target = rememberedFocusable('groups', '.miptv__groups .selector.active') ||
+                    rememberedFocusable('toolbar', '.miptv__toolbar .selector');
+            } else if (zone === 'groups' || zone === 'toolbar' || zone === 'main') {
+                target = firstFocusable('.miptv__nav .selector.active');
+            }
+
+            if (target) {
+                focusElement(target);
                 return;
             }
 
-            var target = null;
-            if (zone === 'grid') {
-                target = firstFocusable('.miptv__groups .selector.active') ||
-                    firstFocusable('.miptv__toolbar .selector');
-            } else if (zone === 'groups' || zone === 'toolbar') {
-                target = firstFocusable('.miptv__nav .selector.active');
+            if (zone === 'nav' && state.activeScreen !== 'home') {
+                switchScreen('home');
+                return;
             }
-            if (target) {
-                focusElement(target);
+            if (state.activeScreen === 'home' && zone !== 'nav') {
+                focusElement(firstFocusable('.miptv__nav [data-screen="home"]'));
+                return;
+            }
+            if (state.activeScreen === 'home' && zone === 'nav' &&
+                    state.focusKey !== 'nav-home') {
+                focusElement(firstFocusable('.miptv__nav [data-screen="home"]'));
                 return;
             }
             Lampa.Activity.backward();
@@ -1005,8 +1105,11 @@
             var pageCount = Math.max(1, Math.ceil(allItems.length / pageSize));
             state.page = Math.max(0, Math.min(state.page, pageCount - 1));
             var items = allItems.slice(0, (state.page + 1) * pageSize);
-            var previousGrid = root.find('.miptv__grid')[0];
-            var previousScrollLeft = previousGrid ? previousGrid.scrollLeft : 0;
+            var previousScroll = {};
+            ['nav', 'toolbar', 'groups', 'grid', 'programs'].forEach(function (name) {
+                var rail = root.find('.miptv__' + name)[0];
+                previousScroll[name] = rail ? rail.scrollLeft : 0;
+            });
 
             var groups = uniqueGroups(state.activeScreen === 'movies' ? state.movies :
                 state.activeScreen === 'series' ? state.series : state.channels);
@@ -1064,15 +1167,26 @@
             root.html(html);
             bindEvents();
 
-            var grid = root.find('.miptv__grid')[0];
-            if (grid && previousScrollLeft) {
-                try { grid.scrollLeft = previousScrollLeft; } catch (e) {}
+            ['nav', 'toolbar', 'groups', 'grid', 'programs'].forEach(function (name) {
+                var rail = root.find('.miptv__' + name)[0];
+                if (rail && previousScroll[name]) {
+                    try { rail.scrollLeft = previousScroll[name]; } catch (e) {}
+                }
+            });
+            if (state.activeScreen === 'channels' && items.length) {
+                var focusedItem = /^item-(\\d+)$/.exec(state.focusKey || '');
+                schedulePreview(focusedItem ? Number(focusedItem[1]) : previewIndex);
             }
-            if (state.activeScreen === 'channels' && items.length) schedulePreview(0);
-            if (state.focusKey) {
+            if (state.focusKey && Lampa.Controller && Lampa.Controller.enabled) {
                 try {
-                    if (Lampa.Controller && Lampa.Controller.enabled && Lampa.Controller.enabled() === controllerName) {
-                        Lampa.Controller.toggle(controllerName);
+                    var enabledController = Lampa.Controller.enabled();
+                    var enabledName = typeof enabledController === 'string'
+                        ? enabledController
+                        : enabledController && enabledController.name;
+                    if (enabledName === controllerName) {
+                        Lampa.Controller.collectionSet(root);
+                        var focusTarget = root.find('[data-focus-id="' + state.focusKey + '"]');
+                        Lampa.Controller.collectionFocus(focusTarget.length ? focusTarget[0] : false, root);
                     }
                 } catch (e) {}
             }
@@ -1102,15 +1216,23 @@
 
         function switchScreen(screen) {
             if (state.activeScreen === screen) return;
+            state.screenMemory[state.activeScreen] = {
+                category: state.category,
+                page: state.page,
+                focusKey: state.focusKey
+            };
             state.activeScreen = screen;
-            state.page = 0;
-            state.category = 'Усі';
+            var saved = state.screenMemory[screen];
+            state.page = saved ? saved.page : 0;
+            state.category = saved ? saved.category : 'Усі';
             state.guideChannelId = '';
-            // Enter TV/movies/series on the category row; the next DOWN
-            // enters the horizontal card rail. Sections without categories
-            // start on their first card.
+            var focusMemory = state.focusMemory[screen] || {};
+            var savedFocus = saved && saved.focusKey;
+            if (!savedFocus || savedFocus.indexOf('nav-') === 0) {
+                savedFocus = focusMemory.content || '';
+            }
             state.focusKey = screen === 'home' ? 'nav-home' :
-                (['channels', 'guide', 'movies', 'series'].indexOf(screen) >= 0 ? 'group-0' : 'item-0');
+                (savedFocus || (['channels', 'guide', 'movies', 'series'].indexOf(screen) >= 0 ? 'group-0' : 'item-0'));
             stopPreview();
             render();
         }
@@ -1139,7 +1261,7 @@
                 var group = $(this).attr('data-group');
                 state.category = group === 'Усі категорії' ? 'Antena TV' : group;
                 state.page = 0;
-                state.focusKey = 'item-0';
+                state.focusKey = $(this).attr('data-focus-id') || 'group-0';
                 render();
             });
 
@@ -1207,7 +1329,7 @@
 
             root.find('.selector').on('hover:focus', function () {
                 var focusId = $(this).attr('data-focus-id');
-                if (focusId) state.focusKey = focusId;
+                if (focusId) rememberFocus(focusId, navigationZone(this));
                 if ($(this).is('[data-item]')) {
                     scrollFocusedElement(this);
                     schedulePreview(Number($(this).attr('data-item')));
@@ -1261,6 +1383,7 @@
                     Lampa.Controller.collectionSet(root);
                     var focusTarget = state.focusKey ? root.find('[data-focus-id="' + state.focusKey + '"]') : false;
                     Lampa.Controller.collectionFocus(focusTarget && focusTarget.length ? focusTarget[0] : false, root);
+                    if (state.activeScreen === 'channels') schedulePreview(previewIndex);
                 },
                 left: function () { moveFocus('left'); },
                 right: function () { moveFocus('right'); },
@@ -1276,7 +1399,10 @@
         function startTicker() {
             stopTicker();
             minuteTimer = setTimeout(function () {
-                if (root.is(':visible')) render();
+                if (root.is(':visible') && state.activeScreen === 'channels') {
+                    var item = currentItems()[previewIndex];
+                    if (item) updatePreview(item, previewVideoEnabled());
+                }
                 startTicker();
             }, 60000);
         }
