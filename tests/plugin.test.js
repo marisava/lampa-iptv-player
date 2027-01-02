@@ -15,7 +15,7 @@ function extractBetween(start, end) {
 
 const m3uFunctions = extractBetween('    function parseAttributes(line) {', '    function requestText(url) {');
 const parseM3U = new Function(m3uFunctions + '\nreturn parseM3U;')();
-const dateFunction = extractBetween('    function parseXmltvDate(value) {', '    function epgEnabled() {');
+const dateFunction = extractBetween('    function parseXmltvDate(value) {', '    function parseXmltv(content) {');
 const parseXmltvDate = new Function(dateFunction + '\nreturn parseXmltvDate;')();
 const escapeFunction = extractBetween('    function escapeHtml(value) {', '    function parseAttributes(line) {');
 const escapeHtml = new Function(escapeFunction + '\nreturn escapeHtml;')();
