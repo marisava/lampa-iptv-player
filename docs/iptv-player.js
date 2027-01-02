@@ -523,7 +523,7 @@
         '.miptv__nav button.active{background:#12354b;color:#fff;border-color:#29bde6}.miptv button.selector:focus,.miptv button:focus,.miptv input:focus,.miptv .selector.focus{outline:3px solid #43d2f5;outline-offset:3px;border-color:#43d2f5;box-shadow:0 0 0 2px rgba(67,210,245,.22);position:relative;z-index:2}',
         '.miptv__main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;overflow:hidden;overscroll-behavior:contain;padding:0 .3em .35em 0}.miptv__hero{background:linear-gradient(110deg,#102c45,#101b31 62%,#17213a);border:1px solid #243b59;border-radius:1.1em;padding:1.8em 2em;margin-bottom:1.5em}',
         '.miptv__eyebrow{color:#45c8ed;text-transform:uppercase;letter-spacing:.15em;font-size:.75em;font-weight:bold}.miptv__hero h2{font-size:2em;margin:.45em 0}.miptv__hero p{color:#aab8cc;margin:0}',
-        '.miptv__toolbar{display:flex;gap:.8em;align-items:center;flex-wrap:wrap;margin:1em 0 1.2em}.miptv__toolbar input{background:#111b2c;border:1px solid #2a3b55;border-radius:.6em;color:#fff;padding:.8em 1em;min-width:16em;font-size:1em}.miptv__search-label{color:#45c8ed;font-weight:bold;white-space:nowrap}',
+        '.miptv__toolbar{display:flex;gap:.8em;align-items:center;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;white-space:nowrap;margin:1em 0 1.2em}.miptv__toolbar input{background:#111b2c;border:1px solid #2a3b55;border-radius:.6em;color:#fff;padding:.8em 1em;min-width:16em;font-size:1em}.miptv__search-label{color:#45c8ed;font-weight:bold;white-space:nowrap}',
         '.miptv__toolbar button{background:#17243a;color:#dce8f7;border:1px solid #2b405e;border-radius:.6em;padding:.75em 1em}',
         '.miptv__groups{display:flex;gap:.5em;overflow-x:auto;overflow-y:hidden;padding:.3em 0 1em;flex:0 0 auto}.miptv__groups button{white-space:nowrap;background:#111b2c;color:#aebbd0;border:1px solid #27364d;border-radius:2em;padding:.55em .9em;flex:0 0 auto}.miptv__groups button.active{background:#16415a;color:#fff;border-color:#35c5e9}',
         '.miptv__grid{display:flex;flex-direction:row;flex:1 1 auto;min-width:0;min-height:0;width:100%;gap:.8em;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;overscroll-behavior-y:none;align-items:stretch;padding:.45em .35em .8em;scrollbar-width:thin}.miptv__grid>.miptv__card{flex:0 0 11em;width:11em;min-width:11em;max-width:11em}.miptv__card{background:#111b2b;border:1px solid #22334c;border-radius:.8em;min-height:8.4em;padding:1em;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:.7em;overflow:hidden;position:relative}',
@@ -540,12 +540,12 @@
         '.miptv__preview-meta{font-size:.82em;color:#8ea1bc}',
         '.miptv__preview-progress{height:.3em;background:#26364b;border-radius:1em;overflow:hidden;margin-top:.25em}.miptv__preview-progress span{display:block;height:100%;background:#35c5e9}',
         '.miptv__preview-hint{font-size:.78em;color:#8ea1bc;margin-top:.2em}',
-        '.miptv__program{background:#111b2b;border:1px solid #263a55;border-radius:.7em;padding:1em;margin:.55em 0}.miptv__program.current{border-color:#35c5e9;background:#123047}.miptv__program-title{font-weight:700;margin-bottom:.45em}.miptv__program-time{font-size:.85em;color:#8ea1bc}.miptv__guide-back{margin:0 0 1em;background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}',
+        '.miptv__programs{display:flex;flex-direction:row;gap:.65em;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;padding:.4em}.miptv__program{flex:0 0 15em;background:#111b2b;border:1px solid #263a55;border-radius:.7em;padding:1em;margin:0}.miptv__program.current{border-color:#35c5e9;background:#123047}.miptv__program-title{font-weight:700;margin-bottom:.45em}.miptv__program-time{font-size:.85em;color:#8ea1bc}.miptv__guide-back{margin:0 0 1em;background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}',
         '.miptv__fav{position:absolute;top:.6em;right:.7em;color:#5a6d88;font-size:1.1em;cursor:pointer;line-height:1;z-index:3}.miptv__fav.active{color:#f4c95d}.miptv__recent{white-space:nowrap;max-width:18em;overflow:hidden;text-overflow:ellipsis;background:#111b2c;color:#e7eef9;border:1px solid #27364d;border-radius:.7em;padding:.8em 1em}.miptv__pages{display:flex;align-items:center;justify-content:center;gap:1.2em;padding:1em}.miptv__pages button{background:#17243a;color:#fff;border:1px solid #2b405e;border-radius:.6em;padding:.8em 1em}.miptv__pages button:disabled{opacity:.35}',
         '.miptv__epg-now{font-size:.72em;color:#7fd4f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '.miptv__resume{border:1px solid #35c5e9!important;background:linear-gradient(110deg,#123a54,#101b31)!important;margin-bottom:1em;min-height:5em}',
         '.miptv__resume .miptv__resume-play{color:#45c8ed;font-weight:bold;letter-spacing:.1em;font-size:.8em}',
-        '.miptv__stats{display:flex;gap:.8em;flex-wrap:wrap;margin:0 0 1.2em}',
+        '.miptv__stats{display:flex;gap:.8em;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;white-space:nowrap;margin:0 0 1.2em}.miptv__stat{flex:0 0 auto}',
         '.miptv__stat{background:#111b2c;border:1px solid #27364d;border-radius:.7em;padding:.8em 1.2em;color:#b9c5d8;font-size:.92em;min-width:8em}',
         '.miptv__stat b{color:#45c8ed;display:block;font-size:1.4em;margin-bottom:.15em}',
         '.miptv__guide-title{font-size:1.2em;font-weight:bold;color:#fff;margin:.2em 0 .8em}',
@@ -880,6 +880,7 @@
             var html = '<button class="miptv__guide-back selector" data-guide-back="1" data-focus-id="guide-back">← Назад до списку каналів</button>' +
                 '<div class="miptv__guide-title">' + escapeHtml(channel.title) + '</div>';
             if (!guide.length) return html + '<div class="miptv__empty">Програма для цього каналу відсутня.</div>';
+            html += '<div class="miptv__programs">';
             guide.slice(0, 60).forEach(function (program) {
                 var current = program.start <= now && program.stop > now;
                 var time = new Date(program.start).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) +
@@ -888,7 +889,7 @@
                     '<div class="miptv__program-time">' + time + (current ? ' · ЗАРАЗ' : '') + '</div>' +
                     '<div class="miptv__program-title">' + escapeHtml(program.title) + '</div></div>';
             });
-            return html;
+            return html + '</div>';
         }
 
         /* --- main render --- */
@@ -896,7 +897,7 @@
         function render() {
             root.toggleClass('miptv--channels', state.activeScreen === 'channels');
             var nav = [
-                ['home', 'Головна'], ['channels', 'ТБ-канали'], ['guide', 'Програма'],
+                ['home', 'Головна'], ['channels', 'ТБ-канали'],
                 ['movies', 'Фільми'], ['series', 'Серіали'], ['favorites', 'Обране'], ['history', 'Історія']
             ];
             var allItems = currentItems();
