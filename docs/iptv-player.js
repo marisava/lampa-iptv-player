@@ -681,6 +681,7 @@
                 }
             }
             html += '</main></div>';
+            stopPreview();
             root.html(html);
             bind();
             if (Lampa.Controller && Lampa.Controller.collectionSet) {
