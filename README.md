@@ -6,7 +6,7 @@ A standalone Lampa Smart TV plugin with a custom dark-blue/cyan interface based 
 
 - Live TV catalogue with channel logos, categories and search.
 - Native Lampa IPTV playback, including channel switching through the TV player.
-- Dedicated programme guide and current/upcoming EPG data in the player panel.
+- Current/upcoming EPG data in the channel preview and native player panel (no separate programme-guide menu).
 - Movies and series catalogues with paged navigation.
 - Favorites and playback history stored locally in Lampa.
 - TV remote navigation through Lampa's Controller/Navigator APIs.
@@ -18,7 +18,7 @@ A standalone Lampa Smart TV plugin with a custom dark-blue/cyan interface based 
 In Lampa, open **Settings → Extensions / Plugins** and add this URL:
 
 ```
-https://raw.githubusercontent.com/marisava/lampa-iptv-player/main/iptv.js
+https://marisava.github.io/lampa-iptv-player/iptv-player.js
 ```
 
 Use Lampa app_digital 185 or newer. Restart Lampa or reload its plugin list. The **IPTV Player** entry should appear in the left menu.
